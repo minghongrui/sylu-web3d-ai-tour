@@ -10,6 +10,7 @@ import finishes from './finish.json';
  */
 
 import { installArchitecture, installSouthAxis, installPhotoDetails, lightColonnade, installBuildingShells, installScienceHall } from './architecture.js';
+import { installYifanCourt, moveYifanShrubs } from './r30Yifan.js';
 import { installR29Ground } from './r29Ground.js';
 import { applyR28Cleanup } from './r28Cleanup.js';
 import replacedMaterials from './architecture.json';
@@ -756,6 +757,13 @@ export class CampusScene {
         }
       }
 
+      try {
+        const court = await gltfLoader.loadAsync('./models/yifan_r30.glb');
+        installYifanCourt(root, court.scene);
+      } catch (error) {
+        console.warn('Yifan court unavailable, retaining previous paving.', error);
+      }
+
       let meshCount = 0;
       const asphalt = roadSurface();
 
@@ -888,7 +896,7 @@ export class CampusScene {
           : '正在按 1:1 真实坐标 GPU 实例化 4,533 株校园乔灌木林...'
       );
       try {
-        await this._loadAndBuildFlora();
+        await this._loadAndBuildFlora(root.userData.yifanCourt);
       } catch (error) {
         console.warn('Vegetation unavailable, continuing with the campus model.', error);
       }
@@ -907,10 +915,11 @@ export class CampusScene {
     }
   }
 
-  async _loadAndBuildFlora() {
+  async _loadAndBuildFlora(yifanCourt) {
     const resp = await fetch('./data/campus_flora.json');
     if (!resp.ok) throw new Error('Flora HTTP ' + resp.status);
     const floraData = await resp.json();
+    if (yifanCourt) moveYifanShrubs(floraData);
 
     const speciesStyle = {
       elm:         { type: 'deciduous', tex: 'broadleaf', color: 0xd9efcf, colorVar: 0xf4ffe8, trunkH: 0.38 },
