@@ -22,6 +22,7 @@
 
 - `src/data/landmarks.js` 管理机位和地图标定。地图依据 REG_TopDownPlan 的 Blender 相机推算，更换底图后需同步修改范围。
 - `src/scene/staticCampus.js` 按网格、材质、投影设置和空间区域合并静态物件。动态物件应放到静态根节点之外。更改投影物或光源时同步将 `renderer.shadowMap.needsUpdate` 置为 true。
+- R28 新增 `src/scene/r28Cleanup.js`：移除图书馆南侧覆盖环路的遗留 `R13_A10_SouthPavedPlaza` 大平板，统一压低 13 处高出沥青路面的早期矩形广场/垫板以消除切穿道路现象，并分离新二食堂（B21）、科学会堂（B09）、利合宾馆（B20）、13 号实验室（B22）屋顶与一食堂广场条纹的共面深度冲突。Blender 同步脚本见 `scripts/build_r28_blender.py`。
 - R27 在校园地标面板增加 17 个建筑近景。campus_r27.glb 同步新增构件和中文招牌，加载失败时保留原招牌。[逐栋实拍核验](../SYLU_3D_Workspace/photoreal_9plus/R27/README.md)。
 - R26 已加载 shells_r25.glb 与 science_r26.glb。新增屋面、幕墙及科学会堂近景。[实拍对比及测试](../SYLU_3D_Workspace/photoreal_9plus/R26/README.md)。
 - R23 同步艺帆馆双柱及钢桁架、志学堂夜景和近景机位。[实拍对照](../SYLU_3D_Workspace/photoreal_9plus/R22/README.md)。

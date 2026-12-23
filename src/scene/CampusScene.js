@@ -10,6 +10,7 @@ import finishes from './finish.json';
  */
 
 import { installArchitecture, installSouthAxis, installPhotoDetails, lightColonnade, installBuildingShells, installScienceHall } from './architecture.js';
+import { applyR28Cleanup } from './r28Cleanup.js';
 import replacedMaterials from './architecture.json';
 import { repairTerrain, installRoads } from './terrain.js';
 import terrainEdits from './terrain.json';
@@ -742,8 +743,8 @@ export class CampusScene {
       } catch (error) {
         console.warn('Campus facade details unavailable.', error);
       }
-      // Remove legacy R13 rectangular slab covering the south library ring road
-      root.getObjectByName('R13_A10_SouthPavedPlaza')?.removeFromParent();
+      // R28: clean up legacy ground slabs and coplanar roof/plaza Z-fighting
+      root.userData.r28Cleanup = applyR28Cleanup(root);
 
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -833,10 +834,6 @@ export class CampusScene {
         // Lower master grass base sheet (-0.31m) so campus asphalt roads (Y=0.00..0.11m) are never buried
         if (isMasterGrassBase) {
           child.position.y -= 0.31;
-        }
-        // Lift B21 (新二食堂) dark waterproof roof (+0.04m) to clear coplanar Y=9.17m granite/cladding faces and eliminate Z-fighting
-        if (child.name === 'Batch_B21_RoofWaterproofDark_0') {
-          child.position.y += 0.04;
         }
 
         if (isWater) {
