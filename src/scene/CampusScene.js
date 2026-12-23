@@ -831,6 +831,10 @@ export class CampusScene {
         if (isMasterGrassBase) {
           child.position.y -= 0.31;
         }
+        // Lift B21 (新二食堂) dark waterproof roof (+0.04m) to clear coplanar Y=9.17m granite/cladding faces and eliminate Z-fighting
+        if (child.name === 'Batch_B21_RoofWaterproofDark_0') {
+          child.position.y += 0.04;
+        }
 
         if (isWater) {
           if (!this.waterNormalMap) {
