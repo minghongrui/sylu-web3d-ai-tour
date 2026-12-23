@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { installCampusRepairs } from '../src/scene/r32Campus.js';
 
 test('R32 preserves library units, validates before mutation, and seats parking paint above asphalt', async () => {
-  const bytes = readFileSync(new URL('../public/models/roads_r33.glb', import.meta.url));
+  const bytes = readFileSync(new URL('../public/models/roads_r34.glb', import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   const root = new Group();
   function add(name, g) {

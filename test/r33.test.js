@@ -6,8 +6,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { installPaving } from '../src/scene/r33Paving.js';
 
 test('R33 validates before swapping paths and keeps stone bands physically raised', async () => {
-  const bytes = readFileSync(new URL('../public/models/roads_r33.glb', import.meta.url));
+  const bytes = readFileSync(new URL('../public/models/roads_r34.glb', import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  // Do not reintroduce the unverified R33 woodland paths.
+  for (const key of ["Walk", "Brick"]) {
+    assert.equal(scene.getObjectByName("R29Web_R33_" + key), undefined);
+  }
   const root = new Group();
   function add(name) {
     const mesh = new Mesh(new PlaneGeometry());

@@ -7,8 +7,6 @@ import {
 // mirror the materials used by the Cycles master.
 const paving = {
   Stone: [0xbab3a9, .8, .6, 0],
-  Walk: [0xa49a90, .48, .32, .5],
-  Brick: [0xa67868, .24, .12, .5],
   Band: [0x857e77, .4, .3, 0],
   Dining: [0xc5b7ad, .25, .125, 0],
   Paint: [0xedece2],
@@ -58,7 +56,7 @@ export function installPaving(root, patch) {
     if (!base?.isMesh) throw new Error('Missing existing markings ' + key);
     return [base, layer(key).geometry];
   });
-  const surfaces = ['Stone', 'Walk', 'Brick', 'Band', 'Paint'].map(key => [layer('R33_' + key), key]);
+  const surfaces = ['Stone', 'Band', 'Paint'].map(key => [layer('R33_' + key), key]);
   const plaza = root.getObjectByName('R29Web_R29_Plaza');
   if (!plaza?.isMesh) throw new Error('Missing dining plaza');
   const p = plaza.geometry.getAttribute('position');
