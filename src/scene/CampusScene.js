@@ -757,7 +757,7 @@ export class CampusScene {
       let campusRepairs;
       try {
         const [roads, detail] = await Promise.all([
-          gltfLoader.loadAsync('./models/roads_r35.glb'),
+          gltfLoader.loadAsync('./models/roads_r36.glb'),
           gltfLoader.loadAsync('./models/residence_r29.glb'),
         ]);
         installR29Ground(root, roads.scene, detail.scene);

@@ -32,6 +32,10 @@ export function installR29Ground(root, roads, detail) {
       throw new Error('R29 incomplete detail layer ' + name);
     }
   }
+  // The original residence pack still contains sidewalks for the removed rear road.
+  const walk = roads.getObjectByName('R29Web_R29_Walk');
+  if (!walk?.isMesh) throw new Error('R36 missing sidewalk replacement');
+  detail.getObjectByName('R29Web_R29_Walk').geometry = walk.geometry;
   for (const [base, geometry] of swaps) base.geometry = geometry;
   for (const name of R29_RETIRED) root.getObjectByName(name)?.removeFromParent();
   rims.material = new MeshStandardMaterial({color: 0xa49e97, roughness: .82});

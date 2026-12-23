@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { installPaving } from '../src/scene/r33Paving.js';
 
 test('R33 validates before swapping paths and keeps stone bands physically raised', async () => {
-  const bytes = readFileSync(new URL('../public/models/roads_r35.glb', import.meta.url));
+  const bytes = readFileSync(new URL('../public/models/roads_r36.glb', import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   // Do not reintroduce the unverified R33 woodland paths.
   for (const key of ["Walk", "Brick"]) {
@@ -37,7 +37,7 @@ test('R33 validates before swapping paths and keeps stone bands physically raise
 });
 
 test('R34 keeps new plaza paving out of the woods west of Qinhu', async () => {
-  const bytes = readFileSync(new URL('../public/models/roads_r35.glb', import.meta.url));
+  const bytes = readFileSync(new URL('../public/models/roads_r36.glb', import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   for (const key of ['Stone', 'Band', 'Paint']) {
     const p = scene.getObjectByName('R29Web_R33_' + key).geometry.getAttribute('position');

@@ -27,7 +27,7 @@ test('R29 replaces complete batches only after both patches validate and preserv
   const roof = Object.keys(R28_Y_OFFSETS).slice(0, 4);
   const root = namedMeshes(base, [...batches, ...R29_RETIRED, ...roof, 'R7_C04_CleanTreePitsAndStakes']);
   applyR28Cleanup(root);
-  const { bytes } = model('roads_r35');
+  const { bytes } = model('roads_r36');
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   const original = root.getObjectByName(batches[0]).geometry;
   assert.throws(() => installR29Ground(root, scene, new Group()), /incomplete/);
@@ -35,6 +35,7 @@ test('R29 replaces complete batches only after both patches validate and preserv
   for (const name of R29_RETIRED) assert.ok(root.getObjectByName(name));
   const detail = model('residence_r29');
   installR29Ground(root, scene, namedMeshes(detail, detail.nodes.map(n => n.name)));
+  assert.equal(root.getObjectByName('R29Web_R29_Walk').geometry, scene.getObjectByName('R29Web_R29_Walk').geometry);
   for (const name of R29_RETIRED) assert.equal(root.getObjectByName(name), undefined);
   for (const name of roof) assert.equal(root.getObjectByName(name).position.y, R28_Y_OFFSETS[name]);
   assert.ok(root.getObjectByName('R7_C04_CleanTreePitsAndStakes'));
