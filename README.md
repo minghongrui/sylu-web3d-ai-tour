@@ -1,9 +1,13 @@
 # 沈阳理工大学 · 兵工校园导览
 
+- **在线预览（GitHub Pages）**：[https://minghongrui.github.io/sylu-web3d-ai-tour/](https://minghongrui.github.io/sylu-web3d-ai-tour/)
+- **GitHub 仓库**：[https://github.com/minghongrui/sylu-web3d-ai-tour](https://github.com/minghongrui/sylu-web3d-ai-tour)
+
 在本目录运行 `npm run dev`，浏览器打开 [本机预览](http://127.0.0.1:5178/)。若端口已在使用，先检查是否已经运行同一工程。新机器先用 Node.js 22 和 `npm ci` 安装锁定依赖。
 
 - `npm test` 检查地标、地图范围、导览指令和重复网格的空间变换。
-- `npm run build` 生成静态目录 `dist/`。将该目录部署在网站根路径。GLB、Draco 解码器和图片均通过 HTTP 加载。
+- `npm run build` 生成静态目录 `dist/`。项目已配置 `base: './'` 与相对资源路径（`./models/`、`./draco/`、`./assets/`、`./data/`），兼容子路径与根路径部署。
+- 推送到 `main` 分支后，`.github/workflows/deploy.yml` 会自动构建并部署到 GitHub Pages（`git add . && git commit -m "Update Rxx" && git push`）。
 - 开发服务运行期间，可用 `npm run preview -- --port 5190` 单独检查构建结果。
 
 ## 操作
