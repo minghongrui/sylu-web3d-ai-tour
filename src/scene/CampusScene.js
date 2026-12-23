@@ -10,6 +10,7 @@ import finishes from './finish.json';
  */
 
 import { installArchitecture, installSouthAxis, installPhotoDetails, lightColonnade, installBuildingShells, installScienceHall } from './architecture.js';
+import { installDiningHall } from './r31Dining.js';
 import { installYifanCourt, moveYifanShrubs } from './r30Yifan.js';
 import { installR29Ground } from './r29Ground.js';
 import { applyR28Cleanup } from './r28Cleanup.js';
@@ -762,6 +763,13 @@ export class CampusScene {
         installYifanCourt(root, court.scene);
       } catch (error) {
         console.warn('Yifan court unavailable, retaining previous paving.', error);
+      }
+
+      try {
+        const dining = await gltfLoader.loadAsync('./models/dining_r31.glb');
+        installDiningHall(root, dining.scene);
+      } catch (error) {
+        console.warn('Dining hall patch unavailable.', error);
       }
 
       let meshCount = 0;

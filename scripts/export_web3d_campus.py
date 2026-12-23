@@ -257,6 +257,10 @@ def classify_flora(obj):
     m = obj.data
     mname = m.name.lower()
     oname = obj.name.lower()
+    # Spine_Body and the adjoining roof, coping and bands are architecture.
+    # "pine" is a substring of "spine", even on unlinked local meshes.
+    if oname.startswith("spine_") or mname.startswith("spine_"):
+        return None
     col_names = " ".join(c.name.lower() for c in obj.users_collection)
     if any(k in mname for k in ("bench", "rock_proxy", "manhole", "boulder")):
         return None
