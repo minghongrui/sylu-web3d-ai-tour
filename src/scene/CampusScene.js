@@ -10,6 +10,7 @@ import finishes from './finish.json';
  */
 
 import { installArchitecture, installSouthAxis, installPhotoDetails, lightColonnade, installBuildingShells, installScienceHall } from './architecture.js';
+import { installCampusRepairs } from './r32Campus.js';
 import { installDiningHall } from './r31Dining.js';
 import { installYifanCourt, moveYifanShrubs } from './r30Yifan.js';
 import { installR29Ground } from './r29Ground.js';
@@ -742,12 +743,14 @@ export class CampusScene {
       }
       // R28: clean up legacy ground slabs and coplanar roof/plaza Z-fighting
       root.userData.r28Cleanup = applyR28Cleanup(root);
+      let campusRepairs;
       try {
         const [roads, detail] = await Promise.all([
-          gltfLoader.loadAsync('./models/roads_r29.glb'),
+          gltfLoader.loadAsync('./models/roads_r32.glb'),
           gltfLoader.loadAsync('./models/residence_r29.glb'),
         ]);
         installR29Ground(root, roads.scene, detail.scene);
+        campusRepairs = roads.scene;
       } catch (error) {
         console.warn('R29 unavailable, falling back to R21 roads.', error);
         try {
@@ -770,6 +773,14 @@ export class CampusScene {
         installDiningHall(root, dining.scene);
       } catch (error) {
         console.warn('Dining hall patch unavailable.', error);
+      }
+
+      if (campusRepairs) {
+        try {
+          installCampusRepairs(root, campusRepairs);
+        } catch (error) {
+          console.warn('R32 roof and equipment repairs unavailable.', error);
+        }
       }
 
       let meshCount = 0;
@@ -817,7 +828,7 @@ export class CampusScene {
             this.windowMaterials.set(m, { base: m.emissive.clone(), glow: new THREE.Color(glow) });
           }
           if (ml.includes('asphalt') || ml.includes('campuslane')) {
-            if (ml === 'z7r1_matteasphalt' || ml === 'sylu_asphalt_world' || ml === 'v25_darkasphalt') {
+            if (ml === 'z7r1_matteasphalt' || ml === 'sylu_asphalt_world' || ml === 'v25_darkasphalt' || ml === 'mat_v20_asphaltclean' || ml === 'r13_hosp_darkasphalt') {
               m.map = asphalt;
               m.normalMap = m.roughnessMap = m.metalnessMap = null;
               m.color.setHex(0xfff7f1);
