@@ -11,6 +11,7 @@ import finishes from './finish.json';
 
 import { installArchitecture, installSouthAxis, installPhotoDetails, lightColonnade, installBuildingShells, installScienceHall } from './architecture.js';
 import { installCampusRepairs } from './r32Campus.js';
+import { installPaving } from './r33Paving.js';
 import { installDiningHall } from './r31Dining.js';
 import { installYifanCourt, moveYifanShrubs } from './r30Yifan.js';
 import { installR29Ground } from './r29Ground.js';
@@ -746,7 +747,7 @@ export class CampusScene {
       let campusRepairs;
       try {
         const [roads, detail] = await Promise.all([
-          gltfLoader.loadAsync('./models/roads_r32.glb'),
+          gltfLoader.loadAsync('./models/roads_r33.glb'),
           gltfLoader.loadAsync('./models/residence_r29.glb'),
         ]);
         installR29Ground(root, roads.scene, detail.scene);
@@ -778,6 +779,7 @@ export class CampusScene {
       if (campusRepairs) {
         try {
           installCampusRepairs(root, campusRepairs);
+          installPaving(root, campusRepairs);
         } catch (error) {
           console.warn('R32 roof and equipment repairs unavailable.', error);
         }

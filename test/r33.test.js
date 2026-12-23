@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Group, Mesh, PlaneGeometry } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { installPaving } from '../src/scene/r33Paving.js';
+
+test('R33 validates before swapping paths and keeps stone bands physically raised', async () => {
+  const bytes = readFileSync(new URL('../public/models/roads_r33.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  const root = new Group();
+  function add(name) {
+    const mesh = new Mesh(new PlaneGeometry());
+    mesh.name = name;
+    root.add(mesh);
+    return mesh;
+  }
+  const path = add('Batch_MatV7_ParkPath_0');
+  const paint = add('Batch_SYLU_MARK_MatV3_RoadPaintWhite_0');
+  add('Batch_SYLU_MARK_Mat_V20_WhiteRoadPaint_0');
+  const original = paint.geometry;
+  assert.throws(() => installPaving(root, scene), /dining plaza/);
+  assert.equal(paint.geometry, original);
+  assert.equal(path.parent, root);
+  const plaza = add('R29Web_R29_Plaza');
+  installPaving(root, scene);
+  installPaving(root, scene);
+  assert.equal(path.parent, null);
+  assert.notEqual(paint.geometry, original);
+  assert.ok(plaza.material.map);
+  const bounds = key => root.getObjectByName('R29Web_R33_' + key).geometry.boundingBox;
+  assert.ok(bounds('Band').min.y > bounds('Stone').max.y);
+});
