@@ -15,6 +15,11 @@ export function installCampusRepairs(root, patch) {
     return [base, layer(key).geometry];
   });
   const roof = layer('Roof'), flashing = layer('Flashing');
+  // The legacy V7 batch contains exactly two full-width sheets over rooftop equipment.
+  const oldCaps = root.getObjectByName('Batch_MatV7_DarkSlateRoof_0');
+  if (oldCaps && oldCaps.geometry?.index?.count !== 72) {
+    throw new Error('Unexpected west wing roof geometry');
+  }
   const edits = [];
   let removed = 0;
   // R7 also contains library HVAC at x = ±36. Keep these and their materials.
@@ -38,6 +43,7 @@ export function installCampusRepairs(root, patch) {
   roof.material = root.getObjectByName('Batch_B27_WeatheredRoof_0')?.material ??
     new MeshStandardMaterial({ color: 0x666462, roughness: .86 });
   flashing.material = new MeshStandardMaterial({ color: 0x999da1, roughness: .45, metalness: .32 });
+  oldCaps?.removeFromParent();
   root.add(roof, flashing);
   root.userData.campusRepairs32 = true;
 }

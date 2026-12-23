@@ -19,6 +19,8 @@ test('R32 preserves library units, validates before mutation, and seats parking 
   g.setAttribute('position', new Float32BufferAttribute([946.4,7,-120,36,24,10],3));
   g.setIndex([0,0,0,1,1,1]);
   add('R7_C04_DormACAndRoofHVAC',g);
+  const caps = add('Batch_MatV7_DarkSlateRoof_0');
+  caps.geometry.setIndex(Array(72).fill(0));
   const pipes = add('R5_C04_DormACDownspouts');
   const lot = add('Batch_Mat_V20_AsphaltClean_0');
   const paint = add('Batch_SYLU_MARK_B22_RoadPaint_0');
@@ -31,6 +33,7 @@ test('R32 preserves library units, validates before mutation, and seats parking 
   installCampusRepairs(root, scene);
   assert.deepEqual([...g.index.array],[1,1,1]);
   assert.equal(pipes.parent,null);
+  assert.equal(caps.parent,null);
   assert.ok(root.getObjectByName('R29Web_Roof').geometry.getAttribute('uv'));
   assert.ok(paint.geometry.boundingBox.min.y > lot.geometry.boundingBox.max.y);
 });
