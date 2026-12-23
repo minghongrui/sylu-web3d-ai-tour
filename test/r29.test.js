@@ -25,10 +25,12 @@ test('R29 replaces complete batches only after both patches validate and preserv
   const base = model('sylu_campus_1to1');
   const batches = R29_BATCHES.map(m => 'Batch_' + m + '_0');
   const roof = Object.keys(R28_Y_OFFSETS).slice(0, 4);
-  const root = namedMeshes(base, [...batches, ...R29_RETIRED, ...roof, 'R7_C04_CleanTreePitsAndStakes']);
+  const root = namedMeshes(base, [...batches, 'Z7R1_Baitabao_RiverWater', 'Z7R1_Fumin_BikeLane', 'R5_UrbanCourtyards', ...R29_RETIRED, ...roof, 'R7_C04_CleanTreePitsAndStakes']);
   applyR28Cleanup(root);
-  const { bytes } = model('roads_r36');
+  const { bytes } = model('roads_r38');
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  const west = model('west_r38');
+  scene.add((await new GLTFLoader().parseAsync(Uint8Array.from(west.bytes).buffer, '')).scene);
   const original = root.getObjectByName(batches[0]).geometry;
   assert.throws(() => installR29Ground(root, scene, new Group()), /incomplete/);
   assert.equal(root.getObjectByName(batches[0]).geometry, original);

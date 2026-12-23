@@ -3,9 +3,11 @@ import { MeshStandardMaterial } from 'three';
 // These source batches include objects outside the edited districts. Swap
 // complete world-space batches, preserving their other lots and sidewalks.
 export const R29_BATCHES = [
+  'V15_FenceStone', 'Z7R1_ConcreteCurb', 'Z7R1_CreamGranite', 'Z7R1_GalvSteel',
+  'Z7R1_LampHeadDark', 'Z7R1_RoadsideGrass', 'Z7R1_WroughtIronBlack',
   'SYLU_Asphalt_World', 'V18_CurbGranite', 'V25_DarkAsphalt',
   'MatV3_SidewalkBrick', 'V18_LightGraniteTile', 'Mat_V20_PinkBrickSW',
-  'B21_PlazaLightStone', 'Mat_V20_CurbGranite',
+  'B21_PlazaLightStone', 'Mat_V20_CurbGranite', 'Mat_V22_OctLightGranite',
 ];
 export const R29_RETIRED = [
   'Batch_V25_PinkSidewalk_0', 'V25_Phase5_SidewalkInlays',
@@ -23,6 +25,12 @@ export function installR29Ground(root, roads, detail) {
     }
     return [base, mesh.geometry];
   });
+  for (const name of ['Z7R1_Baitabao_RiverWater', 'Z7R1_Fumin_BikeLane', 'R5_UrbanCourtyards']) {
+    const base = root.getObjectByName(name);
+    const patch = roads.getObjectByName('R29Web_' + name);
+    if (!base?.isMesh || !patch?.isMesh) throw new Error('West boundary mismatch ' + name);
+    swaps.push([base, patch.geometry]);
+  }
   // R28 removed the entire grey plaza batch. Only the two planter rims return.
   const rims = roads.getObjectByName('R29Web_B21_PlazaMidGray');
   if (!rims?.isMesh) throw new Error('R29 missing planter rims');

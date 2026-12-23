@@ -756,10 +756,12 @@ export class CampusScene {
       root.userData.r28Cleanup = applyR28Cleanup(root);
       let campusRepairs;
       try {
-        const [roads, detail] = await Promise.all([
-          gltfLoader.loadAsync('./models/roads_r36.glb'),
+        const [roads, detail, west] = await Promise.all([
+          gltfLoader.loadAsync('./models/roads_r38.glb'),
           gltfLoader.loadAsync('./models/residence_r29.glb'),
+          gltfLoader.loadAsync('./models/west_r38.glb'),
         ]);
+        roads.scene.add(west.scene);
         installR29Ground(root, roads.scene, detail.scene);
         // R35 removes vehicles on the entrance paving and aligns pedestrians with the crossing.
         for (const id of ['08', '09', '15']) root.getObjectByName('R5_Roundabout_Car_' + id)?.removeFromParent();
@@ -814,6 +816,13 @@ export class CampusScene {
         } catch (error) {
           console.warn('R32 roof and equipment repairs unavailable.', error);
         }
+      }
+
+      try {
+        const service = await gltfLoader.loadAsync('./models/service_r38.glb');
+        root.add(service.scene);
+      } catch (error) {
+        console.warn('Student service center unavailable.', error);
       }
 
       let meshCount = 0;
