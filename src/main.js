@@ -98,7 +98,7 @@ try {
       loadingOverlay.classList.add('fade-out');
       setTimeout(() => loadingOverlay.classList.add('hidden'), 600);
       const tierTag = perfTier === 'mobile' ? '移动轻量档' : '桌面高精档';
-      document.getElementById('scene-stats').textContent = '拖动旋转 · 滚轮缩放 · 右键平移';
+      document.getElementById('scene-stats').textContent = '单击定位 · 拖动旋转 · 滚轮缩放 · 右键平移';
       document.getElementById('render-info').textContent =
         `${tierTag} · ${meshCount.toLocaleString()} 个网格 · ${floraCount.toLocaleString()} 株植被`;
     },

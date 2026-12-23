@@ -19,6 +19,7 @@ import { applyR28Cleanup } from './r28Cleanup.js';
 import replacedMaterials from './architecture.json';
 import { repairTerrain, installRoads } from './terrain.js';
 import terrainEdits from './terrain.json';
+import { bindPointFocus, pickView } from './pointFocus.js';
 import { batchStaticCampus } from './staticCampus.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -560,8 +561,17 @@ export class CampusScene {
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
 
-    // Pointer look for FPV mode
     const dom = this.renderer.domElement;
+    bindPointFocus(dom, () => this.navMode === 'orbit' && !!this.campusRoot, event => {
+      const view = pickView(event, dom, this.camera, this.campusRoot, this.controls.getDistance());
+      if (!view) return;
+      this.activeLandmarkId = null;
+      this.showingAlternate = false;
+      this.onLandmarkFocus(null);
+      this._startFlight(view.position, view.target, .85);
+    });
+
+    // Pointer look for FPV mode
     dom.addEventListener('pointerdown', (e) => {
       if (this.navMode === 'fpv') {
         this.fpvDragging = true;
@@ -747,10 +757,31 @@ export class CampusScene {
       let campusRepairs;
       try {
         const [roads, detail] = await Promise.all([
-          gltfLoader.loadAsync('./models/roads_r34.glb'),
+          gltfLoader.loadAsync('./models/roads_r35.glb'),
           gltfLoader.loadAsync('./models/residence_r29.glb'),
         ]);
         installR29Ground(root, roads.scene, detail.scene);
+        // R35 removes vehicles on the entrance paving and aligns pedestrians with the crossing.
+        for (const id of ['08', '09', '15']) root.getObjectByName('R5_Roundabout_Car_' + id)?.removeFromParent();
+        for (const id of ['03', '04']) {
+          const student = root.getObjectByName('R8_StudentLife_' + id);
+          if (student) student.position.z += 3;
+        }
+        // The four bin parts share geometry with bins outside the museum.
+        for (const name of ['Z2_DualStainlessTrashBins', 'Batch_Z2_FitnessRubberDark_0',
+          'Z2_TrashBinBlue', 'Z2_TrashBinGreen']) {
+          const geometry = root.getObjectByName(name)?.geometry;
+          if (!geometry) continue;
+          const p = geometry.attributes.position;
+          for (let i = 0; i < p.count; i++) {
+            if (p.getX(i) > 65 && p.getX(i) < 67 && p.getZ(i) > -11 && p.getZ(i) < -9) {
+              p.setXYZ(i, p.getX(i), p.getY(i) + .06, p.getZ(i) - 5.8);
+            }
+          }
+          p.needsUpdate = true;
+          geometry.computeBoundingBox();
+          geometry.computeBoundingSphere();
+        }
         campusRepairs = roads.scene;
       } catch (error) {
         console.warn('R29 unavailable, falling back to R21 roads.', error);
