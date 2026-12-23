@@ -742,6 +742,9 @@ export class CampusScene {
       } catch (error) {
         console.warn('Campus facade details unavailable.', error);
       }
+      // Remove legacy R13 rectangular slab covering the south library ring road
+      root.getObjectByName('R13_A10_SouthPavedPlaza')?.removeFromParent();
+
       let meshCount = 0;
       const asphalt = roadSurface();
 
