@@ -1,0 +1,1593 @@
+import replacedSigns from './replaceSigns.json';
+import finishes from './finish.json';
+/**
+ * 沈阳理工大学 1:1 数字孪生 Web3D / VR 核心引擎
+ * - 加载 Draco 压缩的真实 1:1 校园 GLB（含 33 个建筑群、兵器广场、2025 歼-5、校史碑与城市天际线）
+ * - GPU InstancedMesh 渲染 4,533 株真实坐标校园乔灌木（9 个树种差异化树冠 + 微风摆动）
+ * - 实时琴湖水面波光着色器 + 党政楼广场动态喷泉水柱粒子系统
+ * - 晴空 / 金色黄昏 / 璀璨夜景 三时段实时天光与地标景观灯效
+ * - 支持 Orbit 自由鸟瞰 / 第一人称 WASD 漫步 / 一键兵工思政巡礼 / 双目 Stereo VR & WebXR
+ */
+
+import { installArchitecture, installSouthAxis, installPhotoDetails, lightColonnade, installBuildingShells, installScienceHall } from './architecture.js';
+import replacedMaterials from './architecture.json';
+import { repairTerrain, installRoads } from './terrain.js';
+import terrainEdits from './terrain.json';
+import { batchStaticCampus } from './staticCampus.js';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { StereoEffect } from 'three/examples/jsm/effects/StereoEffect.js';
+import { LANDMARKS, OVERVIEW_CAM, MINIMAP_BOUNDS } from '../data/landmarks.js';
+
+// Fine, low-contrast aggregate. Mipmaps average the grain at aerial distances.
+function roadSurface() {
+  let seed = 4837;
+  const size = 256;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let i = 0; i < pixels.length; i += 4) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    const v = (seed >>> 24) / 255;
+    const grey = 89 + 30 * v + (v > .97 ? 20 : 0);
+    pixels.set([grey, grey, grey + 1, 255], i);
+  }
+  const tex = new THREE.DataTexture(pixels, size, size);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Procedural crisp equirectangular sky canvas texture (zero external HDRI download!)
+function createSkyTexture(mode) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+
+  if (mode === 'day') {
+    g.addColorStop(0.0, '#1e5ba8');
+    g.addColorStop(0.24, '#4688d6');
+    g.addColorStop(0.45, '#8ec2f0');
+    g.addColorStop(0.51, '#d9ecfa');
+    g.addColorStop(0.56, '#c7d3dc');
+    g.addColorStop(1.0, '#6c7c89');
+  } else if (mode === 'sunset') {
+    g.addColorStop(0.0, '#17254a');
+    g.addColorStop(0.2, '#47436e');
+    g.addColorStop(0.38, '#b85b52');
+    g.addColorStop(0.47, '#f29e57');
+    g.addColorStop(0.52, '#ffd68c');
+    g.addColorStop(0.58, '#876355');
+    g.addColorStop(1.0, '#2a2229');
+  } else {
+    g.addColorStop(0.0, '#040814');
+    g.addColorStop(0.25, '#09142b');
+    g.addColorStop(0.46, '#132544');
+    g.addColorStop(0.52, '#1d3252');
+    g.addColorStop(0.6, '#0d1626');
+    g.addColorStop(1.0, '#05080f');
+  }
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Soft Shenyang clouds or stars
+  if (mode === 'night') {
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    for (let i = 0; i < 340; i++) {
+      const x = (Math.sin(i * 127.1) * 0.5 + 0.5) * 1024;
+      const y = (Math.cos(i * 311.7) * 0.5 + 0.5) * 220;
+      const r = (i % 5 === 0) ? 1.5 : 0.85;
+      ctx.globalAlpha = 0.35 + (i % 7) * 0.09;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else {
+    const cloudColor = mode === 'day' ? '255,255,255' : '255,204,148';
+    for (let i = 0; i < 42; i++) {
+      const cx = ((i * 97) % 1024);
+      const cy = 62 + ((i * 53) % 165);
+      const rx = 45 + (i % 6) * 22;
+      const ry = 10 + (i % 4) * 6;
+      const rg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
+      rg.addColorStop(0, `rgba(${cloudColor},${mode === 'day' ? 0.52 : 0.42})`);
+      rg.addColorStop(0.55, `rgba(${cloudColor},${mode === 'day' ? 0.22 : 0.16})`);
+      rg.addColorStop(1, `rgba(${cloudColor},0)`);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ry / rx);
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Procedural crisp botanical leaf-cluster alpha texture for realistic WebGL foliage crowns
+function createLeafClusterTexture(kind = 'broadleaf') {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+
+  const palettes = {
+    broadleaf: ['#2a5022', '#356629', '#457b33', '#5a913e', '#6da648'],
+    willow:    ['#366128', '#467a32', '#5b923d', '#73a94c', '#87bc5a'],
+    plum:      ['#4b1d2b', '#612637', '#783044', '#8e3d53', '#a34a62'],
+    conifer:   ['#18351e', '#204526', '#28562f', '#326939', '#3d7a42'],
+  };
+  const pal = palettes[kind] || palettes.broadleaf;
+
+  // Draw crisp layered botanical leaves radiating from twigs with organic gaps
+  const leafCount = kind === 'conifer' ? 160 : 130;
+  let seed = kind.charCodeAt(0) * 97 + 13;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Subtle dark central twigs
+  ctx.strokeStyle = 'rgba(54, 40, 28, 0.55)';
+  ctx.lineWidth = 3;
+  for (let b = 0; b < 5; b++) {
+    const a = (b / 5) * Math.PI * 2 + rand() * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(128, 128);
+    ctx.lineTo(128 + Math.cos(a) * 72, 128 + Math.sin(a) * 72);
+    ctx.stroke();
+  }
+
+  for (let i = 0; i < leafCount; i++) {
+    const ang = rand() * Math.PI * 2;
+    const dist = Math.pow(rand(), 0.62) * 96;
+    const x = 128 + Math.cos(ang) * dist;
+    const y = 128 + Math.sin(ang) * dist;
+    const rot = ang + (rand() - 0.5) * 1.4;
+    // Outer/upper leaves slightly brighter for natural sun-dappled depth
+    const shadeIdx = Math.min(pal.length - 1, Math.floor((dist / 100) * 2.5 + rand() * 2.8));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.fillStyle = pal[shadeIdx];
+    ctx.beginPath();
+    if (kind === 'conifer') {
+      ctx.ellipse(0, 0, 14 + rand() * 8, 3.6 + rand() * 2, 0, 0, Math.PI * 2);
+    } else if (kind === 'willow') {
+      ctx.ellipse(0, 0, 15 + rand() * 7, 4.5 + rand() * 2.2, 0, 0, Math.PI * 2);
+    } else {
+      ctx.ellipse(0, 0, 13 + rand() * 8, 7.5 + rand() * 4.5, 0, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// Procedural scrolling water ripple normal map for crystal-clear Qinhu Lake reflections
+function createWaterNormalMap() {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * Math.PI * 2;
+      const v = (y / size) * Math.PI * 2;
+      // Phase modulation breaks up repeating stripes; integer frequencies
+      // keep both edges tileable as the normal map scrolls.
+      const a = u + 0.28 * Math.sin(2 * v + u) + 0.16 * Math.sin(4 * v - 2 * u);
+      const b = v + 0.18 * Math.cos(3 * u - v) + 0.11 * Math.sin(u + 5 * v);
+      const dx = 0.09 * Math.cos(5 * a + 3 * b) + 0.06 * Math.sin(13 * a - 7 * b)
+        + 0.04 * Math.cos(21 * u + 16 * v);
+      const dy = 0.12 * Math.sin(2 * a + 9 * b) + 0.07 * Math.cos(7 * a - 15 * b)
+        + 0.03 * Math.sin(9 * u + 34 * v);
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round((dx * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((dy * 0.5 + 0.5) * 255);
+      data[idx + 2] = 242;
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 8);
+  return tex;
+}
+
+// Build a botanical multi-card leafy crown geometry (organic silhouette, airy light penetration, crisp leaves!)
+function createLeafyCrownGeo(stretchY = 1.0, cardCount = 14) {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+
+  const q = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const center = new THREE.Vector3();
+
+  // Base unit quad corners (2 triangles)
+  const quadPos = [
+    [-0.5, -0.5, 0], [0.5, -0.5, 0], [0.5, 0.5, 0],
+    [-0.5, -0.5, 0], [0.5, 0.5, 0], [-0.5, 0.5, 0],
+  ];
+  const quadUV = [
+    [0, 0], [1, 0], [1, 1],
+    [0, 0], [1, 1], [0, 1],
+  ];
+
+  // Golden-angle sphere distribution of angled foliage sprigs
+  for (let i = 0; i < cardCount; i++) {
+    const t = (i + 0.5) / cardCount;
+    const phi = Math.acos(1 - 2 * t);
+    const theta = i * 2.3999632;
+    const rad = i < 3 ? 0.22 : 0.42 + (i % 3) * 0.12;
+    center.set(
+      Math.sin(phi) * Math.cos(theta) * rad,
+      Math.cos(phi) * rad * stretchY,
+      Math.sin(phi) * Math.sin(theta) * rad
+    );
+    const scale = i < 3 ? 1.15 : 0.88 + (i % 4) * 0.1;
+    euler.set(
+      (Math.sin(i * 3.7) * 0.65),
+      theta + (i % 2) * 1.1,
+      (Math.cos(i * 2.3) * 0.55)
+    );
+    q.setFromEuler(euler);
+
+    for (let k = 0; k < 6; k++) {
+      v.set(quadPos[k][0] * scale, quadPos[k][1] * scale * (0.85 + 0.15 * stretchY), 0)
+        .applyQuaternion(q)
+        .add(center);
+      positions.push(v.x, v.y, v.z);
+      // Spherical outward normal so sunlight wraps softly across the whole crown (no harsh card seams!)
+      n.copy(v).add(new THREE.Vector3(0, 0.35, 0)).normalize();
+      normals.push(n.x, n.y, n.z);
+      uvs.push(quadUV[k][0], quadUV[k][1]);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return geo;
+}
+
+function createConiferCrownGeo() {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const tiers = [
+    { y: 0.18, r: 0.92, s: 1.05 },
+    { y: 0.38, r: 0.78, s: 0.92 },
+    { y: 0.58, r: 0.60, s: 0.78 },
+    { y: 0.76, r: 0.42, s: 0.62 },
+    { y: 0.92, r: 0.24, s: 0.42 },
+  ];
+  const quadPos = [
+    [-0.5, -0.5, 0], [0.5, -0.5, 0], [0.5, 0.5, 0],
+    [-0.5, -0.5, 0], [0.5, 0.5, 0], [-0.5, 0.5, 0],
+  ];
+  const quadUV = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]];
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+
+  tiers.forEach((tier, ti) => {
+    const blades = 3;
+    for (let b = 0; b < blades; b++) {
+      const yaw = (b / blades) * Math.PI + ti * 0.55;
+      // Angled bough planes
+      e.set(0.32, yaw, 0);
+      q.setFromEuler(e);
+      for (let k = 0; k < 6; k++) {
+        v.set(quadPos[k][0] * tier.r * 2.0, quadPos[k][1] * tier.s * 0.55, 0).applyQuaternion(q);
+        v.y += tier.y;
+        positions.push(v.x, v.y, v.z);
+        n.set(v.x, 0.6, v.z).normalize();
+        normals.push(n.x, n.y, n.z);
+        uvs.push(quadUV[k][0], quadUV[k][1]);
+      }
+    }
+  });
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return geo;
+}
+
+export class CampusScene {
+  constructor({ rootEl, pinsEl, minimapCanvas, onProgress, onReady, onLandmarkFocus, onNavModeChange, onTourCaption, onError, onArrive }) {
+    this.rootEl = rootEl;
+    this.onError = onError || console.error;
+    this.onArrive = onArrive || (() => {});
+    this.uiDirty = true;
+    this.lastView = new THREE.Matrix4();
+    this.tourPaused = false;
+    this.pinsEl = pinsEl;
+    this.minimapCanvas = minimapCanvas;
+    this.minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+    this.onProgress = onProgress || (() => {});
+    this.onReady = onReady || (() => {});
+    this.onLandmarkFocus = onLandmarkFocus || (() => {});
+    this.onNavModeChange = onNavModeChange || (() => {});
+    this.onTourCaption = onTourCaption || (() => {});
+
+    this.isMobile = window.innerWidth <= 820 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    this.perfTier = this.isMobile ? 'mobile' : 'desktop';
+
+    this.clock = new THREE.Clock();
+    this.elapsed = 0;
+    this.navMode = 'orbit'; // 'orbit' | 'fpv' | 'tour' | 'vr'
+    this.timeOfDay = 'day'; // 'day' | 'sunset' | 'night'
+    this.pinsVisible = true;
+    this.autoRotate = false;
+    this.activeLandmarkId = null;
+
+    // Smooth flight tween
+    this.flight = null;
+
+    // First-person movement state
+    this.keys = new Set();
+    this.fpvYaw = 0;
+    this.fpvPitch = 0;
+    this.fpvDragging = false;
+    this.lastPointer = { x: 0, y: 0 };
+
+    // Auto-tour state
+    this.tourIndex = 0;
+    this.tourTimer = 0;
+    this.tourDwell = 6.5;
+
+    // Scene references
+    this.waterMeshes = [];
+    this.nightLights = [];
+    this.windowMaterials = new Map();
+    this.colonnadeLight = { value: 0 };
+    this.floraGroup = new THREE.Group();
+    this.floraGroup.name = 'GPU_Instanced_Flora';
+    this.fountainParticles = null;
+    this.pinElements = new Map();
+    this.minimapBgImg = new Image();
+    this.minimapBgLoaded = false;
+    this.minimapBgImg.onload = () => {
+      this.minimapBgLoaded = true;
+      this.uiDirty = true;
+    };
+    this.minimapBgImg.src = './assets/renders/REG_TopDownPlan.jpg';
+
+    this._initRenderer();
+    this._initSceneAndLights();
+    this._initFountain();
+    this._initControlsAndInput();
+    this._build3DPins();
+    this._loadAssets();
+
+  }
+
+  _initRenderer() {
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.isMobile,
+      logarithmicDepthBuffer: true,
+      powerPreference: 'high-performance',
+    });
+    const maxDpr = this.isMobile ? 1.0 : 1.5;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = true;
+    // Nothing casting a shadow moves. Refresh only on scene or sun changes.
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = true;
+    });
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.xr.enabled = true;
+    this.rootEl.appendChild(this.renderer.domElement);
+
+    this.stereoEffect = new StereoEffect(this.renderer);
+    this.stereoEffect.setSize(window.innerWidth, window.innerHeight);
+
+    this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.6, 3600);
+    this.camera.position.set(...OVERVIEW_CAM.pos);
+  }
+
+  _initSceneAndLights() {
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(0xc4ddf4, 0.00042);
+
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.skyTextures = {
+      day: createSkyTexture('day'),
+      sunset: createSkyTexture('sunset'),
+      night: createSkyTexture('night'),
+    };
+    this.envMaps = {};
+
+    // Hemisphere + directional sun light
+    this.hemiLight = new THREE.HemisphereLight(0xd9eeff, 0x6f7a68, 0.92);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfff7e6, 2.35);
+    this.sunLight.position.set(-280, 420, 260);
+    this.sunLight.castShadow = true;
+    const shadowRes = this.isMobile ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+    this.sunLight.shadow.camera.near = 40;
+    this.sunLight.shadow.camera.far = 1600;
+    const d = 560;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.00045;
+    this.sunLight.shadow.normalBias = 0.04;
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+
+    // Subtle cool fill light opposite sun for crisp architectural facade contrast
+    this.fillLight = new THREE.DirectionalLight(0x9bc4f2, 0.45);
+    this.fillLight.position.set(340, 180, -320);
+    this.scene.add(this.fillLight);
+
+    // Warm landmark architectural accent lights (activated in sunset/night!)
+    const nightAnchors = [
+      [0, 38, 0, 0xffc86b, 260, 180],         // Library Dome & J-5
+      [154, 40, 162, 0xffbe63, 240, 210],     // Zhixuetang ABC
+      [-382, 34, -229, 0xffca72, 220, 175],   // Admin & Fountain Plaza
+      [-187, 26, 190, 0xffd284, 210, 145],    // Weapon Plaza
+      [620, 34, 12, 0xffce7d, 250, 195],      // Yifan Hall
+      [382, 24, -145, 0x77c4ff, 190, 165],    // Qinhu & Qinfan
+      [0, 20, -331, 0xffca6b, 160, 110],      // North Gate
+      [381, 32, 95, 0xe8f3ff, 220, 180],      // Longxiang Stadium
+    ];
+    for (const [x, y, z, col, dist, inten] of nightAnchors) {
+      const pl = new THREE.PointLight(col, 0, dist, 1.5);
+      pl.position.set(x, y, z);
+      pl.userData.maxIntensity = inten;
+      this.scene.add(pl);
+      this.nightLights.push(pl);
+    }
+
+    this.scene.add(this.floraGroup);
+    this.setTimeOfDay('day');
+  }
+
+  _initFountain() {
+    // Live multi-ring animated fountain at Admin Building Plaza (-382, 0.9, -229)
+    const count = 900;
+    const positions = new Float32Array(count * 3);
+    const vel = new Float32Array(count * 3);
+    const phases = new Float32Array(count);
+    const center = new THREE.Vector3(-382.0, 0.95, -229.0);
+
+    for (let i = 0; i < count; i++) {
+      const ring = i % 3;
+      const angle = (i / count) * Math.PI * 2 * 13;
+      const r0 = ring === 0 ? 0.3 : ring === 1 ? 2.4 : 4.6;
+      const speedY = ring === 0 ? 9.4 : ring === 1 ? 6.8 : 4.8;
+      const outV = ring === 0 ? 0.7 : ring === 1 ? 1.45 : 1.7;
+
+      positions[i * 3] = center.x + Math.cos(angle) * r0;
+      positions[i * 3 + 1] = center.y;
+      positions[i * 3 + 2] = center.z + Math.sin(angle) * r0;
+
+      vel[i * 3] = Math.cos(angle) * outV;
+      vel[i * 3 + 1] = speedY + (i % 7) * 0.22;
+      vel[i * 3 + 2] = Math.sin(angle) * outV;
+      phases[i] = Math.random();
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xeaf7ff,
+      size: 0.42,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    this.scene.add(pts);
+    this.fountainParticles = { pts, vel, phases, center, count };
+  }
+
+  _initControlsAndInput() {
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.065;
+    this.controls.maxPolarAngle = Math.PI * 0.492;
+    this.controls.minDistance = 4;
+    this.controls.maxDistance = 1250;
+    this.controls.target.set(...OVERVIEW_CAM.target);
+    this.controls.update();
+
+    // Interrupt automatic flight/tour on user mouse drag or wheel
+    this.controls.addEventListener('start', () => {
+      if (this.navMode === 'orbit') {
+        this.flight = null;
+      }
+    });
+
+    // Keyboard listeners for First-Person WASD walk
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      this.keys.add(e.code);
+      if (e.code === 'Escape') {
+        if (this.navMode === 'fpv' || this.navMode === 'tour' || this.navMode === 'vr') {
+          this.setNavMode('orbit');
+        }
+      }
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+
+    // Pointer look for FPV mode
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointerdown', (e) => {
+      if (this.navMode === 'fpv') {
+        this.fpvDragging = true;
+        this.lastPointer = { x: e.clientX, y: e.clientY };
+      }
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (this.navMode === 'fpv' && this.fpvDragging) {
+        const dx = e.clientX - this.lastPointer.x;
+        const dy = e.clientY - this.lastPointer.y;
+        this.lastPointer = { x: e.clientX, y: e.clientY };
+        this.fpvYaw -= dx * 0.0032;
+        this.fpvPitch = Math.max(-0.55, Math.min(0.65, this.fpvPitch - dy * 0.0028));
+      }
+    });
+    window.addEventListener('pointerup', () => {
+      this.fpvDragging = false;
+    });
+
+    // UI changes can occlude pins even while the camera is stationary.
+    const invalidate = () => {
+      this.uiDirty = true;
+      this._frameViewport();
+    };
+    const observer = new ResizeObserver(invalidate);
+    document.querySelectorAll('.top-bar, .side-panel, .edge-reopen, .landmark-card, #minimap-box, .tour-hud, .fpv-hud').forEach((el) => observer.observe(el));
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.fpvDragging = false;
+    });
+    window.addEventListener('pointercancel', () => { this.fpvDragging = false; });
+
+    // Resize
+    window.addEventListener('resize', () => {
+      this.uiDirty = true;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const mobileNow = w <= 820;
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobileNow ? 1.0 : 1.5));
+      this._frameViewport();
+      this.renderer.setSize(w, h);
+      this.stereoEffect.setSize(w, h);
+    });
+  }
+
+  // Keep the focal point in the visible part of a portrait screen.
+  _frameViewport() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const card = document.getElementById('landmark-card').getBoundingClientRect();
+    const isSheet = card.width >= w - 24 && card.height > 0 && card.top > h * 0.4;
+    const top = document.querySelector('.top-bar').getBoundingClientRect().bottom;
+    this.camera.aspect = w / h;
+    this.camera.zoom = this.navMode === 'vr' ? 1 : Math.min(1, Math.max(0.56, 1.18 * w / h));
+    const frameGate = this.navMode === 'orbit' && this.activeLandmarkId === 'north_gate'
+      && this.welcomeParts?.[0]?.visible && card.width > 0;
+    if (frameGate) {
+      // Retain both 21 m spans in the usable area beside or above the card.
+      this.camera.zoom = Math.min(this.camera.zoom, 0.655 * (w - (isSheet ? 0 : card.width)) / h);
+    }
+    const southFraming = this.navMode === 'orbit' && card.width > 0 &&
+      ['south_gate_motto', 'zhixuetang'].includes(this.activeLandmarkId);
+    if (southFraming) {
+      const closeStone = this.activeLandmarkId === 'south_gate_motto' && !this.showingAlternate;
+      const framing = closeStone ? .91 : this.activeLandmarkId === 'zhixuetang' && this.showingAlternate ? .75 : .49;
+      this.camera.zoom = Math.min(this.camera.zoom, framing * (w - (isSheet ? 0 : card.width)) / h);
+    }
+    const portal = ['yifan_hall','admin_fountain'].includes(this.activeLandmarkId) && this.navMode === 'orbit' && card.width > 0;
+    if (portal && this.showingAlternate) this.camera.zoom = Math.min(this.camera.zoom, .73 * (w - (isSheet ? 0 : card.width)) / h);
+    if (isSheet) {
+      this.camera.setViewOffset(w, h, 0, (h - top - card.top) / 2, w, h);
+    } else if (frameGate || southFraming || portal) {
+      this.camera.setViewOffset(w, h, -card.width * .38, 0, w, h);
+    } else {
+      this.camera.clearViewOffset();
+    }
+  }
+
+  _build3DPins() {
+    this.pinsEl.innerHTML = '';
+    for (const lm of LANDMARKS) {
+      const el = document.createElement('button');
+      el.className = 'scene-pin';
+      el.dataset.id = lm.id;
+      el.innerHTML = `<span class="pin-num">${lm.order}</span><span class="pin-label">${lm.shortName}</span>`;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.focusLandmark(lm.id);
+      });
+      this.pinsEl.appendChild(el);
+      const lifted = new THREE.Vector3(lm.anchor[0], lm.anchor[1] + 2.2, lm.anchor[2]);
+      this.pinElements.set(lm.id, { el, vec: lifted, lm });
+    }
+  }
+
+  async _loadAssets() {
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('./draco/');
+    dracoLoader.preload();
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.setDRACOLoader(dracoLoader);
+
+    this.onProgress(8, '正在加载沈阳理工大学 1:1 高精数字孪生校园模型 (Draco 压缩)...');
+
+    try {
+      const gltf = await new Promise((resolve, reject) => {
+        gltfLoader.load(
+          './models/sylu_campus_1to1.glb',
+          resolve,
+          (xhr) => {
+            if (xhr.lengthComputable) {
+              const pct = Math.min(78, 10 + Math.round((xhr.loaded / xhr.total) * 68));
+              const mbLoaded = (xhr.loaded / (1024 * 1024)).toFixed(1);
+              const mbTotal = (xhr.total / (1024 * 1024)).toFixed(1);
+              this.onProgress(pct, `正在流式下载并解压三维校园几何 (${mbLoaded} / ${mbTotal} MB)...`);
+            }
+          },
+          reject
+        );
+      });
+
+      this.onProgress(82, '正在优化建筑 PBR 材质、阴影与琴湖水波着色器...');
+      const root = gltf.scene;
+      try {
+        const detail = await gltfLoader.loadAsync('./models/architecture_r17.glb');
+        root.userData.architecture = installArchitecture(root, detail.scene, replacedMaterials);
+      } catch (error) {
+        console.warn('R17 unavailable, displaying original campus.', error);
+      }
+      this.welcomeParts = [];
+      try {
+        const gate = await gltfLoader.loadAsync('./models/gate_r18.glb');
+        gate.scene.traverse((obj) => {
+          if (!obj.isMesh || !obj.material.name.startsWith('R18_Festival')) return;
+          obj.visible = false;
+          this.welcomeParts.push(obj);
+        });
+        root.add(gate.scene);
+      } catch (error) {
+        console.warn('North gate extension unavailable.', error);
+      }
+      try {
+        const south = await gltfLoader.loadAsync('./models/south_r19.glb');
+        installSouthAxis(root, south.scene);
+      } catch (error) {
+        console.warn('South entrance extension unavailable.', error);
+      }
+      try {
+        root.userData.terrainEdits = repairTerrain(root, terrainEdits);
+      } catch (error) {
+        console.warn('Terrain correction unavailable.', error);
+      }
+      try {
+        const roads = await gltfLoader.loadAsync('./models/roads_r21.glb');
+        installRoads(root, roads.scene);
+      } catch (error) {
+        console.warn('Road correction unavailable.', error);
+      }
+      try {
+        const portals = await gltfLoader.loadAsync('./models/portals_r22.glb');
+        installPhotoDetails(root, portals.scene);
+      } catch (error) {
+        console.warn('Photo detail unavailable.', error);
+      }
+      try {
+        const shells = await gltfLoader.loadAsync('./models/shells_r25.glb');
+        installBuildingShells(root, shells.scene);
+      } catch (error) {
+        console.warn('Building shells unavailable.', error);
+      }
+      try {
+        const hall = await gltfLoader.loadAsync('./models/science_r26.glb');
+        installScienceHall(root, hall.scene);
+      } catch (error) {
+        console.warn('Science hall unavailable.', error);
+      }
+      try {
+        const details = await gltfLoader.loadAsync('./models/campus_r27.glb');
+        // Keep legacy lettering if the replacement geometry fails to load.
+        for (const name of new Set(Object.values(replacedSigns))) {
+          root.getObjectByName(name)?.removeFromParent();
+        }
+        root.add(details.scene);
+      } catch (error) {
+        console.warn('Campus facade details unavailable.', error);
+      }
+      let meshCount = 0;
+      const asphalt = roadSurface();
+
+      root.updateMatrixWorld(true);
+      root.traverse((child) => {
+        if (!child.isMesh) return;
+        meshCount++;
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        let isWater = false;
+        let isGlass = false;
+        let isMasterGrassBase = false;
+
+        for (const m of mats) {
+          if (!m) continue;
+          const ml = (m.name || '').toLowerCase();
+          if (ml === 'z7r1_monumentredgranite') m.color.setRGB(.26, .111, .077);
+          if (ml === 'zxt_columngranite' || ml === 'zxt_dryhunggranite') {
+            lightColonnade(m, this.colonnadeLight);
+          }
+          if (ml === 'r22_light') {
+            this.windowMaterials.set(m, { base: m.emissive.clone(), glow: new THREE.Color(10, 5.8, 1.6) });
+          }
+          if (ml === 'r19_gilt') m.color.setRGB(.95, .53, .06);
+          if (ml === 'sylu_master_grass_v3') {
+            isMasterGrassBase = true;
+          }
+          if (
+            ml.startsWith('sylu_water_') ||
+            ml.includes('qinhurippledwater') ||
+            ml.includes('baitabaowater') ||
+            ml.includes('fountainbasinwater') ||
+            ml.includes('fountainwater')
+          ) {
+            isWater = true;
+          }
+          if (ml.includes('glass') || ml.includes('curtain') || ml.includes('winglass')) {
+            isGlass = true;
+          }
+          // Record the original emission once, including for shared glass.
+          if (m.emissive && /r17_(window|roofglass|skyglass)|windowglass|winglass|glasswindow|curtainglass|shopglass|diningglass|lobbyglass|aptglass|doorGlass|libroof_domeglass|z1r2_archtintedglass/i.test(ml)
+              && !this.windowMaterials.has(m)) {
+            const glow = ml.includes('curtain') || ml.includes('dome') || ml.startsWith('r17_') ? 0x79b9ff : 0xffc777;
+            this.windowMaterials.set(m, { base: m.emissive.clone(), glow: new THREE.Color(glow) });
+          }
+          if (ml.includes('asphalt') || ml.includes('campuslane')) {
+            if (ml === 'z7r1_matteasphalt' || ml === 'sylu_asphalt_world' || ml === 'v25_darkasphalt') {
+              m.map = asphalt;
+              m.normalMap = m.roughnessMap = m.metalnessMap = null;
+              m.color.setHex(0xfff7f1);
+            } else if (m.color) m.color.setHex(0xd4d7dc);
+            if ('roughness' in m) m.roughness = 0.90;
+            if ('metalness' in m) m.metalness = 0.0;
+            if ('envMapIntensity' in m) m.envMapIntensity = 0.25;
+            m.needsUpdate = true;
+          }
+          if (ml.startsWith('sylu_mark_') || ml.includes('roadpaint') || ml.includes('whiteline') || ml.includes('yellowline') || ml.includes('tracklane')) {
+            m.polygonOffset = true;
+            m.polygonOffsetFactor = -2;
+            m.polygonOffsetUnits = -2;
+            m.needsUpdate = true;
+          }
+          // Ensure single-sheet terrain/curb meshes never cull if slightly twisted
+          if (ml.includes('b23_lushgrass')) {
+            m.side = THREE.DoubleSide;
+          }
+          if (m.map) {
+            m.map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+            m.map.wrapS = THREE.RepeatWrapping;
+            m.map.wrapT = THREE.RepeatWrapping;
+          }
+          // Slightly lift environmental reflection for crisp architectural PBR
+          if ('envMapIntensity' in m && !ml.includes('asphalt') && !ml.includes('campuslane')) {
+            m.envMapIntensity = isGlass ? 1.55 : 0.78;
+          }
+          const finish = finishes[m.name];
+          if (finish && !m.userData.campusFinish) {
+            const [rgb, roughness, metalness] = finish;
+            // Retain baked texture detail on masonry and reflection maps.
+            m.color.lerp(new THREE.Color(...rgb), m.map ? .36 : 1);
+            m.roughness = roughness;
+            m.metalness = metalness;
+            m.userData.campusFinish = true;
+          }
+        }
+
+        // Lower master grass base sheet (-0.31m) so campus asphalt roads (Y=0.00..0.11m) are never buried
+        if (isMasterGrassBase) {
+          child.position.y -= 0.31;
+        }
+
+        if (isWater) {
+          if (!this.waterNormalMap) {
+            this.waterNormalMap = createWaterNormalMap();
+          }
+          const waterMat = new THREE.MeshStandardMaterial({
+            color: new THREE.Color('#2a6c70'),
+            roughness: 0.09,
+            metalness: 0.28,
+            normalMap: this.waterNormalMap,
+            normalScale: new THREE.Vector2(0.42, 0.42),
+            envMapIntensity: 1.9,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.90,
+          });
+          child.material = waterMat;
+          child.receiveShadow = true;
+          this.waterMeshes.push(child);
+        } else {
+          // Cast & receive shadows on core campus meshes (skip giant ground, tiny props & far skyline for higher FPS)
+          const box = new THREE.Box3().setFromObject(child);
+          const sz = box.getSize(new THREE.Vector3());
+          const ctr = box.getCenter(new THREE.Vector3());
+          const isHugeGround = sz.x > 1600 || sz.z > 1600;
+          const isTinyProp = sz.x < 1.2 && sz.y < 1.2 && sz.z < 1.2;
+          const isFarSkyline = Math.hypot(ctr.x - 100, ctr.z) > 760;
+          child.receiveShadow = true;
+          child.castShadow = !isHugeGround && !isTinyProp && !isFarSkyline && !isGlass;
+        }
+      });
+
+      const saved = batchStaticCampus(root);
+      this.scene.add(root);
+      this.campusRoot = root;
+
+      this.onProgress(
+        90,
+        this.isMobile
+          ? '移动端轻量档：正在 GPU 实例化校园核心乔灌木林...'
+          : '正在按 1:1 真实坐标 GPU 实例化 4,533 株校园乔灌木林...'
+      );
+      try {
+        await this._loadAndBuildFlora();
+      } catch (error) {
+        console.warn('Vegetation unavailable, continuing with the campus model.', error);
+      }
+      this.renderer.shadowMap.needsUpdate = true;
+      this.onProgress(96, '正在绘制校园全景…');
+      await new Promise(requestAnimationFrame);
+      this.renderer.render(this.scene, this.camera);
+      this._animate();
+      this.onProgress(100, '校园已就绪');
+      this.onReady({ meshCount: meshCount - saved, floraCount: this.floraCount || 0, perfTier: this.perfTier });
+    } catch (err) {
+      console.error('Failed to load campus GLB:', err);
+      this.onError('校园模型加载失败，请检查网络连接后重试。');
+    } finally {
+      dracoLoader.dispose();
+    }
+  }
+
+  async _loadAndBuildFlora() {
+    const resp = await fetch('./data/campus_flora.json');
+    if (!resp.ok) throw new Error('Flora HTTP ' + resp.status);
+    const floraData = await resp.json();
+
+    const speciesStyle = {
+      elm:         { type: 'deciduous', tex: 'broadleaf', color: 0xd9efcf, colorVar: 0xf4ffe8, trunkH: 0.38 },
+      poplar:      { type: 'poplar',    tex: 'broadleaf', color: 0xe3f4d4, colorVar: 0xf8ffeb, trunkH: 0.40 },
+      maple:       { type: 'deciduous', tex: 'broadleaf', color: 0xeaf4cc, colorVar: 0xfff3c8, trunkH: 0.36 },
+      willow:      { type: 'deciduous', tex: 'willow',    color: 0xe4f5cf, colorVar: 0xf7ffdf, trunkH: 0.30 },
+      purple_plum: { type: 'deciduous', tex: 'plum',      color: 0xf0d8df, colorVar: 0xffe4ec, trunkH: 0.36 },
+      pine:        { type: 'conifer',   tex: 'conifer',   color: 0xcbe3ce, colorVar: 0xe3f5e4, trunkH: 0.24 },
+      fir:         { type: 'conifer',   tex: 'conifer',   color: 0xc3ddc8, colorVar: 0xdaf0dc, trunkH: 0.20 },
+      ball_shrub:  { type: 'shrub',     tex: 'broadleaf', color: 0xd4eac8, colorVar: 0xe8f9dc, trunkH: 0.0  },
+      hedge:       { type: 'hedge',     tex: 'broadleaf', color: 0xcfe4c3, colorVar: 0xe1f3d5, trunkH: 0.0  },
+    };
+
+    const leafTexMap = {
+      broadleaf: createLeafClusterTexture('broadleaf'),
+      willow:    createLeafClusterTexture('willow'),
+      plum:      createLeafClusterTexture('plum'),
+      conifer:   createLeafClusterTexture('conifer'),
+    };
+
+    const trunkGeo = new THREE.CylinderGeometry(0.10, 0.18, 1.0, 6);
+    trunkGeo.translate(0, 0.5, 0);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4a3b, roughness: 0.92, metalness: 0.0 });
+
+    const decGeo = createLeafyCrownGeo(0.95, this.isMobile ? 8 : 14);
+    const colGeo = createLeafyCrownGeo(1.32, this.isMobile ? 8 : 14);
+    const conGeo = createConiferCrownGeo();
+    const shrubGeo = createLeafyCrownGeo(0.75, this.isMobile ? 5 : 8);
+    const hedgeGeo = new THREE.BoxGeometry(1.45, 1.0, 1.45);
+    hedgeGeo.translate(0, 0.5, 0);
+
+    // Collect all trunks into ONE single InstancedMesh for maximum speed!
+    const trunkTransforms = [];
+    const dummy = new THREE.Object3D();
+    const cBase = new THREE.Color();
+    const cAlt = new THREE.Color();
+    const cOut = new THREE.Color();
+    let totalCount = 0;
+
+    for (const [species, rawList] of Object.entries(floraData)) {
+      if (!rawList || rawList.length === 0) continue;
+      const list = this.isMobile ? rawList.filter((_, idx) => idx % 2 === 0) : rawList;
+      if (list.length === 0) continue;
+      const st = speciesStyle[species] || speciesStyle.elm;
+      totalCount += list.length;
+
+      let geo = decGeo;
+      if (st.type === 'poplar') geo = colGeo;
+      else if (st.type === 'conifer') geo = conGeo;
+      else if (st.type === 'shrub') geo = shrubGeo;
+      else if (st.type === 'hedge') geo = hedgeGeo;
+
+      const isHedge = st.type === 'hedge';
+      const mat = isHedge
+        ? new THREE.MeshStandardMaterial({
+            color: 0x3b6e30,
+            roughness: 0.88,
+            metalness: 0.0,
+            envMapIntensity: 0.45,
+          })
+        : new THREE.MeshStandardMaterial({
+            map: leafTexMap[st.tex],
+            alphaTest: 0.36,
+            side: THREE.DoubleSide,
+            roughness: 0.82,
+            metalness: 0.0,
+            envMapIntensity: 0.52,
+          });
+
+      const inst = new THREE.InstancedMesh(geo, mat, list.length);
+      inst.castShadow = !this.isMobile && !isHedge && st.type !== 'shrub';
+      inst.receiveShadow = true;
+
+      cBase.setHex(st.color);
+      cAlt.setHex(st.colorVar);
+
+      for (let i = 0; i < list.length; i++) {
+        const [x, y, z, r, h, rz] = list[i];
+        // Realistic refined scale so canopies feel lush & natural without over-bloating sightlines
+        const safeR = Math.max(0.45, Math.min(6.4, r * 0.82));
+        const safeH = Math.max(0.5, Math.min(21.0, h * 0.90));
+
+        if (st.type === 'shrub') {
+          dummy.position.set(x, y + safeH * 0.45, z);
+          dummy.rotation.set(0, rz, 0);
+          dummy.scale.set(safeR * 1.1, safeH * 0.95, safeR * 1.1);
+        } else if (st.type === 'hedge') {
+          dummy.position.set(x, y, z);
+          dummy.rotation.set(0, rz, 0);
+          dummy.scale.set(safeR * 0.95, safeH, safeR * 0.95);
+        } else if (st.type === 'conifer') {
+          const trunkHeight = safeH * st.trunkH;
+          dummy.position.set(x, y + trunkHeight, z);
+          dummy.rotation.set(0, rz, 0);
+          dummy.scale.set(safeR * 0.95, safeH * (1 - st.trunkH), safeR * 0.95);
+          trunkTransforms.push([x, y, z, Math.max(0.16, safeR * 0.13), trunkHeight + safeH * 0.25, rz]);
+        } else {
+          const trunkHeight = safeH * st.trunkH;
+          const canopyH = safeH * (1 - st.trunkH * 0.72);
+          dummy.position.set(x, y + trunkHeight + canopyH * 0.45, z);
+          dummy.rotation.set(0, rz, 0);
+          dummy.scale.set(safeR * 1.05, canopyH * 0.72, safeR * 1.05);
+          trunkTransforms.push([x, y, z, Math.max(0.18, safeR * 0.14), trunkHeight + canopyH * 0.35, rz]);
+        }
+
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+
+        // Natural per-tree foliage color variation
+        const mixT = (Math.sin(x * 0.17 + z * 0.23) * 0.5 + 0.5);
+        cOut.copy(cBase).lerp(cAlt, mixT);
+        const shade = 0.84 + 0.24 * (Math.cos(x * 0.31 - z * 0.19) * 0.5 + 0.5);
+        cOut.multiplyScalar(shade);
+        inst.setColorAt(i, cOut);
+      }
+
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      this.floraGroup.add(inst);
+    }
+
+    // Build single batched trunk InstancedMesh
+    if (trunkTransforms.length > 0) {
+      const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, trunkTransforms.length);
+      trunkInst.castShadow = !this.isMobile;
+      trunkInst.receiveShadow = true;
+      for (let i = 0; i < trunkTransforms.length; i++) {
+        const [x, y, z, rad, th, rz] = trunkTransforms[i];
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(0, rz, 0);
+        dummy.scale.set(rad * 2.2, th, rad * 2.2);
+        dummy.updateMatrix();
+        trunkInst.setMatrixAt(i, dummy.matrix);
+      }
+      trunkInst.instanceMatrix.needsUpdate = true;
+      this.floraGroup.add(trunkInst);
+    }
+
+    this.floraCount = totalCount;
+  }
+
+  // -------------------------------------------------------------------------
+  // Public Scene Controls (called by UI & AI Agent)
+  // -------------------------------------------------------------------------
+
+  setTimeOfDay(mode) {
+    if (!['day', 'sunset', 'night'].includes(mode)) return;
+    this.timeOfDay = mode;
+    this.scene.background = this.skyTextures[mode];
+    this.envMaps[mode] ??= this.pmrem.fromEquirectangular(this.skyTextures[mode]).texture;
+    this.scene.environment = this.envMaps[mode];
+    this.renderer.shadowMap.needsUpdate = true;
+    this.nightLights.forEach((light) => { light.visible = mode !== 'day'; });
+    const strength = mode === 'night' ? 0.36 : mode === 'sunset' ? 0.055 : 0;
+    this.colonnadeLight.value = strength * 2.2;
+    for (const [mat, { base, glow }] of this.windowMaterials) {
+      mat.emissive.copy(glow).multiplyScalar(strength).add(base);
+    }
+
+    if (mode === 'day') {
+      this.scene.fog.color.setHex(0xcfe3f5);
+      this.scene.fog.density = 0.00032;
+      this.sunLight.color.setHex(0xfff6e3);
+      this.sunLight.intensity = 2.65;
+      this.sunLight.position.set(-280, 420, 260);
+      this.hemiLight.color.setHex(0xdceeff);
+      this.hemiLight.groundColor.setHex(0x7d8876);
+      this.hemiLight.intensity = 1.05;
+      this.fillLight.intensity = 0.52;
+      this.renderer.toneMappingExposure = 1.15;
+      this.nightLights.forEach((l) => (l.intensity = 0));
+    } else if (mode === 'sunset') {
+      this.scene.fog.color.setHex(0xd99b72);
+      this.scene.fog.density = 0.00048;
+      this.sunLight.color.setHex(0xffa458);
+      this.sunLight.intensity = 2.6;
+      this.sunLight.position.set(-460, 125, 190);
+      this.hemiLight.color.setHex(0xffbe88);
+      this.hemiLight.groundColor.setHex(0x4a3b42);
+      this.hemiLight.intensity = 0.72;
+      this.fillLight.intensity = 0.3;
+      this.renderer.toneMappingExposure = 1.05;
+      this.nightLights.forEach((l) => (l.intensity = l.userData.maxIntensity * 0.42));
+    } else {
+      this.scene.fog.color.setHex(0x0c192f);
+      this.scene.fog.density = 0.00056;
+      this.sunLight.color.setHex(0x8eb1ec);
+      this.sunLight.intensity = 0.84;
+      this.sunLight.position.set(220, 320, -240);
+      this.hemiLight.color.setHex(0x5376aa);
+      this.hemiLight.groundColor.setHex(0x28364a);
+      this.hemiLight.intensity = 0.77;
+      this.fillLight.intensity = 0.26;
+      this.renderer.toneMappingExposure = 1.30;
+      this.nightLights.forEach((l) => (l.intensity = l.userData.maxIntensity));
+    }
+  }
+
+  setNavMode(mode) {
+    this.inspectingBuilding = false;
+    if (this.navMode === 'vr' && mode !== 'vr') {
+      if (this.renderer.xr.isPresenting) {
+        this.renderer.xr.getSession()?.end();
+      }
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    this.uiDirty = true;
+    this.keys.clear();
+    this.fpvDragging = false;
+    this.tourPaused = false;
+    this.navMode = mode;
+    this.flight = null;
+
+    if (mode === 'orbit') {
+      this.controls.enabled = true;
+    } else if (mode === 'fpv') {
+      this.controls.enabled = false;
+      // Drop user smoothly to eye height (1.75m) near current landmark or north gate
+      const lm = LANDMARKS.find((l) => l.id === this.activeLandmarkId) || LANDMARKS[0];
+      this.activeLandmarkId = lm.id;
+      this.camera.position.set(...lm.fpvPos);
+      const lookDir = new THREE.Vector3(...lm.fpvLook).sub(this.camera.position).normalize();
+      this.fpvYaw = Math.atan2(-lookDir.x, -lookDir.z);
+      this.fpvPitch = Math.asin(Math.max(-0.5, Math.min(0.5, lookDir.y)));
+    } else if (mode === 'tour') {
+      this.controls.enabled = false;
+      this.tourIndex = 0;
+      this.tourTimer = 0;
+      this._stepTour(0);
+    } else if (mode === 'vr') {
+      this.controls.enabled = true;
+      // Try native WebXR first if headset available; fallback smoothly to StereoEffect split-screen VR!
+      if (navigator.xr) {
+        navigator.xr.isSessionSupported('immersive-vr').then((ok) => {
+          if (ok) {
+            navigator.xr.requestSession('immersive-vr').then((session) => {
+              this.renderer.xr.setSession(session);
+            }).catch(() => {});
+          }
+        }).catch(() => {});
+      }
+      this.stereoEffect.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    this.onNavModeChange(mode);
+    this._frameViewport();
+    if (mode === 'fpv') {
+      const lm = LANDMARKS.find((l) => l.id === this.activeLandmarkId);
+      this.onLandmarkFocus(lm);
+      this.onArrive(lm);
+    }
+  }
+
+  _stepTour(idx) {
+    const lm = LANDMARKS[idx % LANDMARKS.length];
+    this.activeLandmarkId = lm.id;
+    this.onTourCaption(`${lm.order} / ${LANDMARKS.length}　${lm.shortName}`);
+    this.onLandmarkFocus(lm, { fromTour: true });
+    this._startFlight(lm.camPos, lm.camTarget, 2.4, lm);
+  }
+
+  skipTour(step) {
+    if (this.navMode !== 'tour') return;
+    this.tourPaused = false;
+    this.tourIndex = (this.tourIndex + step + LANDMARKS.length) % LANDMARKS.length;
+    this.tourTimer = 0;
+    this._stepTour(this.tourIndex);
+  }
+
+  inspectBuilding(position, target) {
+    if (this.navMode !== 'orbit') this.setNavMode('orbit');
+    this.activeLandmarkId = null;
+    this.showingAlternate = false;
+    this.onLandmarkFocus(null);
+    this._startFlight(position, target);
+    this.inspectingBuilding = true;
+    this.suppressBuildingPins = true;
+  }
+
+  flyToOverview() {
+    if (this.navMode === 'tour' || this.navMode === 'fpv') {
+      this.setNavMode('orbit');
+    }
+    this.activeLandmarkId = null;
+    this.onLandmarkFocus(null);
+    this._startFlight(OVERVIEW_CAM.pos, OVERVIEW_CAM.target, 1.8);
+  }
+
+  flyToWorldPoint(x, z) {
+    this.activeLandmarkId = null;
+    this.onLandmarkFocus(null);
+    if (this.navMode === 'tour') this.setNavMode('orbit');
+    if (this.navMode === 'fpv') {
+      this.camera.position.set(x, 1.75, z);
+    } else {
+      this._startFlight([x - 45, 58, z + 55], [x, 6, z], 1.3);
+    }
+  }
+
+  focusAlternate(lm, view) {
+    if (this.navMode !== 'orbit' || !lm.alternate || lm.id !== this.activeLandmarkId) return;
+    this.showingAlternate = view !== lm;
+    this._frameViewport();
+
+    this._startFlight(view.camPos, view.camTarget, 1.55, lm);
+  }
+
+  setWelcomeScene(enabled) {
+    for (const part of this.welcomeParts) part.visible = enabled;
+    this._frameViewport();
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  focusLandmark(id, opts = {}) {
+    const lm = LANDMARKS.find((l) => l.id === id);
+    if (!lm) return;
+    if (this.navMode === 'tour' && !opts.fromTour) {
+      this.setNavMode('orbit');
+    }
+    this.activeLandmarkId = id;
+    this.showingAlternate = false;
+    if (this.navMode === 'fpv') {
+      this.camera.position.set(...lm.fpvPos);
+      const lookDir = new THREE.Vector3(...lm.fpvLook).sub(this.camera.position).normalize();
+      this.fpvYaw = Math.atan2(-lookDir.x, -lookDir.z);
+      this.fpvPitch = Math.asin(Math.max(-0.5, Math.min(0.5, lookDir.y)));
+    } else {
+      this._startFlight(lm.camPos, lm.camTarget, 1.65, lm);
+    }
+    this.onLandmarkFocus(lm, opts);
+    this._frameViewport();
+    if (this.navMode === 'fpv') this.onArrive(lm);
+  }
+
+  dropToFpvAtLandmark(id) {
+    this.activeLandmarkId = id || this.activeLandmarkId || LANDMARKS[0].id;
+    this.setNavMode('fpv');
+  }
+
+  _startFlight(toPos, toTarget, duration = 1.6, landmark = null) {
+    this.inspectingBuilding = false;
+    const distance = this.camera.position.distanceTo(new THREE.Vector3(...toPos));
+    this.flight = {
+      landmark,
+      lift: Math.min(110, Math.max(0, distance - 65) * 0.28),
+      startPos: this.camera.position.clone(),
+      endPos: new THREE.Vector3(...toPos),
+      startTarget: this.controls.target.clone(),
+      endTarget: new THREE.Vector3(...toTarget),
+      t: 0,
+      duration,
+    };
+  }
+
+  setPinsVisible(v) {
+    this.uiDirty = true;
+    this.pinsVisible = v;
+    if (v) this.suppressBuildingPins = false;
+    if (!v) this.pinsEl.style.display = 'none';
+  }
+
+  setFloraVisible(v) {
+    this.floraGroup.visible = v;
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  setShadowsEnabled(v) {
+    this.sunLight.castShadow = v;
+    this.renderer.shadowMap.enabled = v;
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  setAutoRotate(v) {
+    this.autoRotate = v;
+    this.controls.autoRotate = v;
+    this.controls.autoRotateSpeed = 0.55;
+  }
+
+  // -------------------------------------------------------------------------
+  // Main Render Loop
+  // -------------------------------------------------------------------------
+  _animate() {
+    this.renderer.setAnimationLoop(() => {
+      const dt = Math.min(0.15, this.clock.getDelta());
+      this.elapsed += dt;
+
+      // 1. Flight tween interpolation
+      if (this.flight && !this.tourPaused) {
+        this.flight.t += dt / this.flight.duration;
+        const u = Math.min(1, this.flight.t);
+        // Smooth cubic ease in-out
+        const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+        this.camera.position.lerpVectors(this.flight.startPos, this.flight.endPos, ease);
+        // Keep the flight clear of rooftops between distant landmarks.
+        this.camera.position.y += this.flight.lift * 4 * ease * (1 - ease);
+        this.controls.target.lerpVectors(this.flight.startTarget, this.flight.endTarget, ease);
+        this.camera.lookAt(this.controls.target);
+        if (u >= 1) {
+          const { landmark } = this.flight;
+          this.flight = null;
+          if (landmark) this.onArrive(landmark);
+        }
+      }
+
+      // 2. Navigation mode updates + dynamic camera near plane for extra depth stability
+      if (this.navMode === 'orbit' || this.navMode === 'vr') {
+        // Permit upward views from the two photographic viewpoints. Limit
+        // the angle dynamically when zooming out so the eye stays above grade.
+        const controls = this.controls;
+        const lowView = this.inspectingBuilding || this.showingAlternate && ['zhixuetang','yifan_hall','admin_fountain'].includes(this.activeLandmarkId);
+        controls.maxPolarAngle = lowView
+          ? Math.acos(THREE.MathUtils.clamp((1.45 - controls.target.y) / controls.getDistance(), -.8, 0))
+          : Math.PI * .492;
+        controls.update(dt);
+        if (lowView) this.camera.position.y = Math.max(1.45, this.camera.position.y);
+        const dist = this.camera.position.distanceTo(this.controls.target);
+        const targetNear = Math.max(0.45, Math.min(3.0, dist * 0.004));
+        if (Math.abs(this.camera.near - targetNear) / this.camera.near > 0.15) {
+          this.camera.near = targetNear;
+          this.camera.updateProjectionMatrix();
+        }
+      } else if (this.navMode === 'fpv') {
+        if (Math.abs(this.camera.near - 0.35) > 0.05) {
+          this.camera.near = 0.35;
+          this.camera.updateProjectionMatrix();
+        }
+        this._updateFpv(Math.min(dt, 0.05));
+      } else if (this.navMode === 'tour') {
+        if (!this.flight && !this.tourPaused) {
+          // Gentle orbital pan around current landmark while dwelling
+          const lm = LANDMARKS[this.tourIndex % LANDMARKS.length];
+          const tgt = new THREE.Vector3(...lm.camTarget);
+          const off = this.camera.position.clone().sub(tgt);
+          off.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.045);
+          this.camera.position.copy(tgt).add(off);
+          this.camera.lookAt(tgt);
+          this.controls.target.copy(tgt);
+
+          this.tourTimer += dt;
+          if (this.tourTimer >= this.tourDwell) {
+            this.tourTimer = 0;
+            this.tourIndex = (this.tourIndex + 1) % LANDMARKS.length;
+            this._stepTour(this.tourIndex);
+          }
+        }
+      }
+
+      // 3. Animate Qinhu Lake water ripples & shimmer
+      if (this.waterNormalMap) {
+        this.waterNormalMap.offset.x = (this.elapsed * 0.032) % 1;
+        this.waterNormalMap.offset.y = (this.elapsed * 0.021) % 1;
+      }
+      for (const wm of this.waterMeshes) {
+        if (wm.material) {
+          wm.material.roughness = 0.08 + 0.02 * Math.sin(this.elapsed * 1.9);
+          if (this.timeOfDay === 'day') wm.material.color.setHex(0x2a696d);
+          else if (this.timeOfDay === 'sunset') wm.material.color.setHex(0x3a6472);
+          else wm.material.color.setHex(0x0c243a);
+        }
+      }
+
+      // 4. Animate Admin Plaza multi-jet fountain particles
+      if (this.fountainParticles) {
+        const { pts, vel, phases, center, count } = this.fountainParticles;
+        const pos = pts.geometry.attributes.position.array;
+        const gravity = 9.8;
+        for (let i = 0; i < count; i++) {
+          phases[i] = (phases[i] + dt * 0.52) % 1.0;
+          const life = phases[i] * 1.85;
+          const ring = i % 3;
+          const angle = (i / count) * Math.PI * 2 * 13 + this.elapsed * 0.25;
+          const r0 = ring === 0 ? 0.3 : ring === 1 ? 2.4 : 4.6;
+          const x = center.x + Math.cos(angle) * r0 + vel[i * 3] * life;
+          const y = Math.max(center.y, center.y + vel[i * 3 + 1] * life - 0.5 * gravity * life * life);
+          const z = center.z + Math.sin(angle) * r0 + vel[i * 3 + 2] * life;
+          pos[i * 3] = x;
+          pos[i * 3 + 1] = y;
+          pos[i * 3 + 2] = z;
+        }
+        pts.geometry.attributes.position.needsUpdate = true;
+      }
+
+      // 5. Render frame (Stereo VR vs standard/WebXR)
+      if (this.navMode === 'vr' && !this.renderer.xr.isPresenting) {
+        this.stereoEffect.render(this.scene, this.camera);
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
+
+      // 6. Update 3D HTML landmark pins & 2D minimap
+      if (this.uiDirty || !this.lastView.equals(this.camera.matrixWorld)) {
+        this.uiDirty = false;
+        this.lastView.copy(this.camera.matrixWorld);
+        this._updatePinsProjection();
+        if (this.minimapCanvas.offsetWidth) this._updateMinimap();
+      }
+    });
+  }
+
+  _updateFpv(dt) {
+    const euler = new THREE.Euler(this.fpvPitch, this.fpvYaw, 0, 'YXZ');
+    this.camera.quaternion.setFromEuler(euler);
+
+    const speed = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) ? 34.0 : 12.5;
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    fwd.y = 0;
+    fwd.normalize();
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    right.y = 0;
+    right.normalize();
+
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) this.camera.position.addScaledVector(fwd, speed * dt);
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) this.camera.position.addScaledVector(fwd, -speed * dt);
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) this.camera.position.addScaledVector(right, speed * dt);
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) this.camera.position.addScaledVector(right, -speed * dt);
+
+    // Subtle walking bob + stay within campus bounds
+    const moving = this.keys.has('KeyW') || this.keys.has('KeyS') || this.keys.has('KeyA') || this.keys.has('KeyD');
+    this.camera.position.y = 1.75 + (moving ? Math.sin(this.elapsed * 9.5) * 0.055 : 0);
+    this.camera.position.x = Math.max(-520, Math.min(1150, this.camera.position.x));
+    this.camera.position.z = Math.max(-390, Math.min(390, this.camera.position.z));
+
+    const lookTgt = this.camera.position.clone().addScaledVector(
+      new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion),
+      20
+    );
+    this.controls.target.copy(lookTgt);
+  }
+
+  _updatePinsProjection() {
+    const closeup = this.inspectingBuilding && this.suppressBuildingPins && this.controls.getDistance() < 120;
+    if (closeup || !this.pinsVisible || this.navMode === 'vr' || this.navMode === 'tour') {
+      this.pinsEl.style.display = 'none';
+      return;
+    }
+    this.pinsEl.style.display = 'block';
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+
+    // Collect live visible panel bounding rects so pins avoid sidebars, minimap, and landmark card
+    const blockerIds = ['left-panel', 'right-panel', 'minimap-box', 'landmark-card', 'btn-open-left', 'btn-open-right', 'tour-hud', 'fpv-hud'];
+    const blockers = [];
+    for (const bid of blockerIds) {
+      const bEl = document.getElementById(bid);
+      if (bEl && !bEl.classList.contains('hidden')) {
+        const r = bEl.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          blockers.push({ left: r.left - 8, right: r.right + 8, top: r.top - 8, bottom: r.bottom + 8 });
+        }
+      }
+    }
+    const topBarEl = document.querySelector('.top-bar');
+    const safeTop = topBarEl ? topBarEl.getBoundingClientRect().bottom + 14 : 84;
+
+    const camDistToTarget = this.camera.position.distanceTo(this.controls.target);
+    const isCloseZoom = camDistToTarget < 145;
+    const proj = new THREE.Vector3();
+
+    const candidates = [];
+    for (const [id, { el, vec }] of this.pinElements) {
+      const distToCam = this.camera.position.distanceTo(vec);
+      const isAct = id === this.activeLandmarkId;
+      if (isCloseZoom && !isAct && distToCam > 165) {
+        el.style.visibility = 'hidden';
+        el.style.pointerEvents = 'none';
+        continue;
+      }
+      proj.copy(vec).project(this.camera);
+      const inFront = proj.z < 1.0 && proj.z > -1.0;
+      const sx = (proj.x * 0.5 + 0.5) * w;
+      const sy = (-proj.y * 0.5 + 0.5) * h;
+      if (!inFront || sx < 24 || sx > w - 24 || sy < safeTop || sy > h - 24) {
+        el.style.visibility = 'hidden';
+        el.style.pointerEvents = 'none';
+        continue;
+      }
+      candidates.push({ id, el, isAct, distToCam, sx, sy });
+    }
+
+    candidates.sort((a, b) => (b.isAct ? 1 : 0) - (a.isAct ? 1 : 0) || a.distToCam - b.distToCam);
+
+    const placed = [];
+    const rectsOverlap = (a, b) => !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
+
+    for (const c of candidates) {
+      const pw = Math.max(78, c.el.offsetWidth || 96);
+      const ph = Math.max(26, c.el.offsetHeight || 28);
+      let sy = c.sy;
+      let hiddenByOverlap = false;
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const box = { left: c.sx - pw * 0.5, right: c.sx + pw * 0.5, top: sy - ph, bottom: sy };
+        const hitsBlocker = blockers.some((b) => rectsOverlap(box, b));
+        const hitsPin = placed.some((p) => rectsOverlap(box, p));
+        if (!hitsBlocker && !hitsPin && box.top >= safeTop && box.left >= 5 && box.right <= w - 5) {
+          placed.push({ left: box.left - 4, right: box.right + 4, top: box.top - 4, bottom: box.bottom + 4 });
+          break;
+        }
+        sy -= ph + 6;
+        if (attempt === 2) {
+          hiddenByOverlap = true;
+        }
+      }
+
+      if (hiddenByOverlap) {
+        c.el.style.visibility = 'hidden';
+        c.el.style.pointerEvents = 'none';
+      } else {
+        c.el.style.visibility = 'visible';
+        c.el.style.pointerEvents = 'auto';
+        c.el.style.zIndex = c.isAct ? '20' : String(Math.max(2, 18 - placed.length));
+        c.el.style.transform = `translate3d(${c.sx}px, ${sy}px, 0) translate(-50%, -100%)`;
+        c.el.classList.toggle('active', c.isAct);
+      }
+    }
+  }
+
+  _updateMinimap() {
+    const ctx = this.minimapCtx;
+    if (!ctx) return;
+    const cw = this.minimapCanvas.width / 2;
+    const ch = this.minimapCanvas.height / 2;
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.fillStyle = '#0c1623';
+    ctx.fillRect(0, 0, cw, ch);
+
+    if (this.minimapBgLoaded) {
+      ctx.globalAlpha = 0.82;
+      ctx.drawImage(this.minimapBgImg, 0, 0, cw, ch);
+      ctx.globalAlpha = 1.0;
+    }
+
+    // Subtle tactical grid
+    ctx.strokeStyle = 'rgba(130, 190, 255, 0.12)';
+    ctx.lineWidth = 1;
+    for (let gx = 40; gx < cw; gx += 40) {
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, ch); ctx.stroke();
+    }
+    for (let gy = 36; gy < ch; gy += 36) {
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(cw, gy); ctx.stroke();
+    }
+
+    const { minX, maxX, minZ, maxZ } = MINIMAP_BOUNDS;
+    const mapX = (wx) => ((wx - minX) / (maxX - minX)) * cw;
+    const mapY = (wz) => ((wz - minZ) / (maxZ - minZ)) * ch;
+
+    // Draw all 10 landmark dots
+    for (const lm of LANDMARKS) {
+      const lx = mapX(lm.anchor[0]);
+      const ly = mapY(lm.anchor[2]);
+      const isAct = lm.id === this.activeLandmarkId;
+      ctx.beginPath();
+      ctx.arc(lx, ly, isAct ? 5.2 : 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = isAct ? '#f5c256' : '#e04248';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = isAct ? 1.8 : 1;
+      ctx.stroke();
+    }
+
+    // Draw live camera position & viewing cone
+    const cx = Math.max(4, Math.min(cw - 4, mapX(this.camera.position.x)));
+    const cy = Math.max(4, Math.min(ch - 4, mapY(this.camera.position.z)));
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const angle = Math.atan2(fwd.z, fwd.x);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.fillStyle = 'rgba(72, 219, 251, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 22, -0.45, 0.45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#48dbfb';
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const coordEl = document.getElementById('coord-readout');
+    if (coordEl) {
+      coordEl.textContent = `E:${Math.round(this.camera.position.x)}m N:${Math.round(-this.camera.position.z)}m`;
+    }
+  }
+}

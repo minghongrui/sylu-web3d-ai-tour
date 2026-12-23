@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>沈阳理工大学 · 1:1 数字孪生兵工校园漫游与 AI 思政导览系统</title>
+  <link rel="icon" type="image/jpeg" href="./assets/sylu_official_emblem.jpg" />
+</head>
+<body>
+  <!-- Fullscreen 3D Canvas Host -->
+  <div id="canvas-root"></div>
+
+  <!-- 3D Projected Landmark Pins Overlay -->
+  <div id="pins-layer"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay">
+    <div class="loading-card">
+      <div class="loading-emblem-wrap">
+        <img src="./assets/sylu_official_emblem.jpg" alt="沈阳理工大学校徽" class="loading-emblem" />
+        <div class="loading-ring"></div>
+      </div>
+      <div class="loading-title">沈阳理工大学 · 数字孪生兵工思政云展馆</div>
+      <div class="loading-sub">1:1 浑南校区高精度三维场景 &amp; AI 智能导览系统加载中</div>
+      <div class="loading-bar-head">
+        <span id="loading-tier" class="loading-tier">检测设备渲染档位...</span>
+        <span id="loading-percent" class="loading-percent">0%</span>
+      </div>
+      <div class="loading-bar-track">
+        <div id="loading-bar-fill" class="loading-bar-fill"></div>
+      </div>
+      <div id="loading-status" class="loading-status">正在初始化 WebGL 引擎与 Draco 几何解码器...</div>
+      <button id="btn-retry" class="action-btn primary hidden">重新加载</button>
+      <div class="loading-meta">2027 年度网络思政精品建设项目 · 数智创新类演示原型</div>
+    </div>
+  </div>
+
+  <!-- Top Navigation & Control Header -->
+  <header class="top-bar">
+    <div class="brand">
+      <img src="./assets/sylu_official_emblem.jpg" alt="校徽" class="brand-emblem" />
+      <img src="./assets/official_sylu_callig_alpha.png" alt="沈阳理工大学" class="brand-name" />
+      <div class="brand-text">兵工校园导览<small>浑南校区 · 1:1 数字孪生</small></div>
+    </div>
+    <nav class="control-group modes" aria-label="游览方式">
+      <button class="pill-btn active" data-nav="orbit" title="返回全校鸟瞰"><i data-lucide="map"></i>鸟瞰</button>
+      <button class="pill-btn" data-nav="fpv"><i data-lucide="footprints"></i>漫步</button>
+      <button class="pill-btn" data-nav="tour" id="btn-tour"><i data-lucide="route"></i>思政巡礼</button>
+      <button class="pill-btn" data-nav="vr" id="btn-vr"><i data-lucide="glasses"></i>VR</button>
+    </nav>
+    <div class="control-group lighting" aria-label="光照时段">
+      <button class="icon-pill active" data-tod="day" title="白天"><i data-lucide="sun"></i></button>
+      <button class="icon-pill" data-tod="sunset" title="黄昏"><i data-lucide="sunset"></i></button>
+      <button class="icon-pill" data-tod="night" title="夜景"><i data-lucide="moon"></i></button>
+    </div>
+    <div class="utilities">
+      <button class="pill-btn accent-gold" id="btn-quiz" title="思政打卡与答题"><i data-lucide="award"></i><span>打卡</span><b id="checkin-badge">0/10</b></button>
+      <button class="icon-pill" id="btn-toggle-pins" title="显示或隐藏地标"><i data-lucide="map-pin"></i></button>
+      <button class="icon-pill" id="btn-settings" title="导览与画质设置"><i data-lucide="settings"></i></button>
+    </div>
+  </header>
+
+  <!-- Left Panel: 10 Iconic Ideological-Political Landmarks -->
+  <aside id="left-panel" class="side-panel left-panel">
+    <div class="panel-header">
+      <div class="panel-title-wrap">
+        <i data-lucide="flag"></i>校园地标
+      </div>
+      <button class="mini-icon-btn" id="btn-collapse-left" title="收起地标"><i data-lucide="panel-left-close"></i></button>
+    </div>
+    <div class="panel-filter-row">
+      <button class="chip active" data-filter="all">全部</button>
+      <button class="chip" data-filter="ordnance">兵工</button>
+      <button class="chip" data-filter="history">校史</button>
+      <button class="chip" data-filter="culture">美育</button>
+    </div>
+    <select id="building-view" aria-label="建筑近景">
+      <option value="">逐栋查看建筑细节</option>
+    </select>
+    <div id="landmark-list" class="landmark-list"></div>
+    <div class="panel-footer-stats" id="scene-stats">
+      正在载入校园…
+    </div>
+  </aside>
+
+  <!-- Left Panel Reopen Button -->
+  <button id="btn-open-left" class="edge-reopen left hidden" title="展开校园地标列表"><i data-lucide="flag"></i>地标</button>
+
+  <!-- Floating Landmark Detail & Micro-Lesson Card -->
+  <section id="landmark-card" class="landmark-card hidden">
+    <div class="detail-nav">
+      <button id="lc-back"><i data-lucide="list"></i>地标列表</button>
+      <button id="lc-prev" title="上一站"><i data-lucide="chevron-left"></i></button>
+      <span id="lc-index"></span>
+      <button id="lc-next" title="下一站"><i data-lucide="chevron-right"></i></button>
+      <button id="lc-close" title="关闭详情"><i data-lucide="x"></i></button>
+    </div>
+    <div class="lc-hero">
+      <img id="lc-img" alt="校园三维渲染图" />
+      <div class="lc-hero-grad"></div>
+      <button type="button" hidden id="lc-angle" aria-pressed="false"></button>
+      <button type="button" hidden id="lc-welcome"  aria-pressed="false">2026 迎新</button>
+      <span id="lc-tag"  class="lc-tag">兵工根脉</span>
+
+      <div class="lc-hero-title">
+        <h3 id="lc-title">北大门 · 校史双碑</h3>
+        <div id="lc-en">NORTH GATE &amp; HISTORY STELES</div>
+      </div>
+    </div>
+    <div class="lc-body">
+      <div id="lc-summary" class="lc-summary"></div>
+      <div class="lc-ideology-box">
+        <div class="lc-ideology-label">校史里的思政课</div>
+        <div id="lc-ideology" class="lc-ideology-text"></div>
+      </div>
+    </div>
+    <div class="lc-actions">
+        <button id="lc-btn-tts" class="action-btn primary">播报</button>
+        <button id="lc-btn-ask" class="action-btn secondary">AI 解读</button>
+        <button id="lc-btn-fpv" class="action-btn ghost">漫步</button>
+    </div>
+  </section>
+
+  <!-- Bottom-Left Minimap Radar -->
+  <div id="minimap-box" class="minimap-box">
+    <div class="minimap-header">
+      <span>浑南校区</span>
+      <span id="coord-readout">X:0 Z:0</span>
+    </div>
+    <div class="minimap-canvas-wrap">
+      <canvas id="minimap-canvas" width="512" height="288"></canvas>
+    </div>
+  </div>
+
+  <!-- First-Person Mode Crosshair & Controls Hint -->
+  <div id="fpv-hud" class="fpv-hud hidden">
+    <span class="fpv-hint">W A S D 移动　·　拖动环视　·　Shift 加速</span>
+    <div class="walk-pad" aria-label="漫步方向">
+      <button data-walk="KeyW" title="前进"><i data-lucide="chevron-up"></i></button>
+      <button data-walk="KeyA" title="左移"><i data-lucide="chevron-left"></i></button>
+      <button data-walk="KeyS" title="后退"><i data-lucide="chevron-down"></i></button>
+      <button data-walk="KeyD" title="右移"><i data-lucide="chevron-right"></i></button>
+    </div>
+    <button id="btn-stop-walk">结束漫步</button>
+  </div>
+  <div id="tour-hud" class="tour-hud hidden">
+    <span id="tour-caption" aria-live="polite"></span>
+    <button id="tour-prev" title="上一站"><i data-lucide="skip-back"></i></button>
+    <button id="tour-pause" title="暂停巡礼"><i data-lucide="pause"></i></button>
+    <button id="tour-next" title="下一站"><i data-lucide="skip-forward"></i></button>
+    <button id="btn-stop-tour">结束巡礼</button>
+  </div>
+  <div id="vr-exit-hud" class="vr-exit-hud hidden">
+    <span>双目立体视角 · 拖动环视</span>
+    <button id="btn-exit-vr">退出 VR</button>
+  </div>
+
+  <!-- Right Panel: AI Ordnance Ideological Tour Guide Agent -->
+  <aside id="right-panel" class="side-panel right-panel">
+    <div class="panel-header ai-header">
+      <div class="ai-avatar-wrap">
+        <div class="ai-avatar"><i data-lucide="sparkles"></i></div>
+        <div>
+          <div class="ai-name">沈理小兵 · AI 导览</div>
+          <div class="ai-status" id="ai-engine-status">
+            <span class="status-dot"></span> 兵工思政知识库 RAG 已就绪
+          </div>
+        </div>
+      </div>
+      <div class="ai-header-btns">
+        <button class="mini-icon-btn" id="btn-ai-tts-toggle" title="自动语音朗读 AI 回复"><i data-lucide="volume-x"></i></button>
+        <button class="mini-icon-btn" id="btn-collapse-right" title="折叠/展开 AI 助手"><i data-lucide="x"></i></button>
+      </div>
+    </div>
+
+    <div class="ai-quick-prompts" id="ai-quick-prompts">
+      <button class="q-chip" data-q="带我去室外兵器广场，讲讲歼-6、59式坦克和建军100周年的故事">兵器广场</button>
+      <button class="q-chip" data-q="带我去北大门，介绍一下两块校史碑和1948建校历史">北门校史</button>
+      <button class="q-chip" data-q="我国第一颗氢弹爆炸60周年与沈阳理工大学兵工精神有什么联系？">氢弹 60 周年</button>
+      <button class="q-chip" data-q="带我去图书馆和2025年新增的歼-5战机">图书馆与歼-5</button>
+      <button class="q-chip" data-q="切换到黄昏带我看琴湖和艺帆馆">黄昏游琴湖</button>
+      <button class="q-chip" data-q="开启全校自动思政巡礼">全校巡礼</button>
+    </div>
+
+    <div id="chat-messages" class="chat-messages"></div>
+
+    <form id="chat-form" class="chat-input-area">
+      <input
+        id="chat-input"
+        type="text"
+        aria-label="导览提问" placeholder="试试「带我去志学堂」"
+        autocomplete="off"
+      />
+      <button type="submit" class="chat-send-btn" id="chat-send-btn" title="发送"><i data-lucide="send"></i></button>
+    </form>
+  </aside>
+
+  <!-- Right Panel Reopen Button -->
+  <button id="btn-open-right" class="edge-reopen right hidden" title="展开 AI 思政导览员"><i data-lucide="sparkles"></i>AI 导览</button>
+
+  <!-- Modal 1: Ideological-Political Check-in & Interactive Quiz -->
+  <div id="quiz-modal" class="modal-backdrop hidden">
+    <div class="modal-card quiz-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2>兵工思政研学打卡</h2>
+          <p>漫游点亮校园十大红色地标，完成建军百年与氢弹60周年专题闯关，领取电子研学证书</p>
+        </div>
+        <button class="modal-close" data-close="quiz-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="stamp-section">
+          <div class="section-row">
+            <strong>地标打卡进度（已点亮 <span id="modal-visited-count">0</span> / 10）</strong>
+            <button id="btn-mark-all-demo" class="tiny-link">演示模式：一键全亮</button>
+          </div>
+          <div id="stamp-grid" class="stamp-grid"></div>
+        </div>
+
+        <div class="quiz-section">
+          <div class="section-row">
+            <strong>专题知识闯关（建军百年 · 氢弹60周年 · 兵工校史）</strong>
+            <span id="quiz-score-pill" class="score-pill">待答题</span>
+          </div>
+          <div id="quiz-container" class="quiz-container"></div>
+          <div class="quiz-actions">
+            <button id="btn-submit-quiz" class="action-btn primary">提交答卷并生成证书</button>
+            <button id="btn-download-cert" class="action-btn accent-gold hidden">📜 下载电子研学证书 (PNG)</button>
+          </div>
+          <div id="cert-preview-wrap" class="cert-preview-wrap hidden">
+            <canvas id="cert-canvas" width="900" height="580"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: AI Engine & Quality Settings -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal-card settings-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2>导览与画质设置</h2>
+          <p>默认内置离线兵工思政知识库 RAG（断网可流畅演示）；也可配置大模型 API 启用在线增强对话</p>
+        </div>
+        <button class="modal-close" data-close="settings-modal">✕</button>
+      </div>
+      <div class="modal-body settings-body">
+        <p id="render-info"></p>
+        <div class="setting-block">
+          <label>AI 对话引擎模式</label>
+          <select id="cfg-ai-mode">
+            <option value="offline">离线内置 · 兵工思政 RAG 知识库 + 空间导览引擎（推荐/零配置）</option>
+            <option value="api">在线增强 · OpenAI 兼容大模型 API + RAG 知识库注入</option>
+          </select>
+        </div>
+        <div id="api-config-fields" class="api-fields hidden">
+          <div class="setting-block">
+            <label>API Endpoint（支持 DeepSeek / 通义千问 / OpenAI / 校内代理）</label>
+            <input id="cfg-api-url" type="text" placeholder="https://api.deepseek.com/v1/chat/completions" />
+          </div>
+          <div class="setting-block">
+            <label>API Key（仅保存在本地浏览器 localStorage）</label>
+            <input id="cfg-api-key" type="password" placeholder="sk-..." />
+          </div>
+          <div class="setting-block">
+            <label>模型名称（Model）</label>
+            <input id="cfg-api-model" type="text" placeholder="deepseek-chat / qwen-plus / gpt-4o-mini" />
+          </div>
+        </div>
+        <hr class="modal-divider" />
+        <div class="setting-row-inline">
+          <label><input type="checkbox" id="cfg-show-flora" checked /> 显示校园植被</label>
+        </div>
+        <div class="setting-row-inline">
+          <label><input type="checkbox" id="cfg-shadows" checked /> 显示建筑和植被投影</label>
+        </div>
+        <div class="setting-row-inline">
+          <label><input type="checkbox" id="cfg-auto-rotate" /> 鸟瞰模式缓慢环绕演示</label>
+        </div>
+        <div class="settings-footer">
+          <button id="btn-save-settings" class="action-btn primary">保存配置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
