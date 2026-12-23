@@ -1,12 +1,37 @@
 /**
- * R28 全校地面层级清理与屋顶/广场深度冲突（Z-fighting）修复
- * - 移除遗留的巨型矩形占位板，避免吞没道路与绿地
- * - 统一压低早期高出沥青路面的大块矩形广场/垫板至 Y≈0.04m，保证道路与人行道始终在上层
+ * R28 全校建筑独立地面清理与屋顶/广场深度冲突（Z-fighting）修复
+ * - 彻底移除各单栋建筑建模时自带的突兀矩形地面/垫板，保留全校统一草坪、道路、人行道、水系与核心广场
  * - 为共面屋顶与广场条纹施加精确厘米级高度分离（兼容 logarithmicDepthBuffer）
  */
 
 export const R28_REMOVED_NODES = [
   'R13_A10_SouthPavedPlaza',
+  'Batch_B21_PlazaMidGray_0',
+  'Z1_SunkenPlaza_Base',
+  'Z1R2_B10_B11_Apron',
+  'B11_EastEntryPlaza',
+  'V11_Yifan_PerimeterPlaza',
+  'SYLU_FangZhen_FanPlaza',
+  'Z3_CornerPlaza_Paving',
+  'R12_CZ5_Plaza',
+  'R13_A16_ApproachPath',
+  'Z4_B16_CleanEntranceWalks',
+  'V18_B28_CommercialPromenade',
+  'Batch_Z6_B31_CourtyardGranite_0',
+  'Batch_Z1R2_ConfuciusPlazaPaver2K_0',
+  'Batch_MatV11_WalkwayStone_0',
+  'PH_Apron',
+  'SUB_Apron',
+  'EG_Pad',
+  'R13_A34_YardApron',
+  'V7_Z5_NorthActivityClearing',
+  'V19_N4_BusDepotPad',
+  'Z7R1_SG_UnifiedAsphaltApron',
+];
+
+// 仅移除多材质组合节点中的地面垫板材质，保留建筑/凉亭主体
+export const R28_REMOVED_MATERIALS = [
+  'MatZ4_PavApron',
 ];
 
 export const R28_Y_OFFSETS = {
@@ -19,26 +44,14 @@ export const R28_Y_OFFSETS = {
   // 2. 广场条纹共面修复
   Batch_B27_PlazaPinkStripe_0: 0.015,     // 一食堂广场粉色条纹 (Y=0.15m 共面)
 
-  // 3. 压低高出沥青路面 (0.05~0.10m) 的早期矩形铺装/垫板，防止切穿或盖住道路
-  V11_Yifan_PerimeterPlaza: -0.095,
-  Z1R2_B10_B11_Apron: -0.095,
-  SYLU_FangZhen_FanPlaza: -0.095,
-  Batch_Z1R2_ConfuciusPlazaPaver2K_0: -0.095,
-  Batch_MatV11_WalkwayStone_0: -0.095,
-  Batch_B08_PlazaPave_0: -0.09,
-  Z4_B16_CleanEntranceWalks: -0.085,
-  Z4_QinhuEastPavilion: -0.08,
-  V18_B28_CommercialPromenade: -0.095,
-  PH_Apron: -0.095,
-  SUB_Apron: -0.095,
-  R13_A16_ApproachPath: -0.075,
-  Z3_CornerPlaza_Paving: -0.105,
-  Z3_CornerPlaza_Stools: -0.105,          // 同步下移石凳使其紧贴铺装
+  // 3. 移除铺装后的小品贴地微调
+  Z3_CornerPlaza_Stools: -0.14,
 };
 
 export function applyR28Cleanup(root) {
   let removed = 0;
   let adjusted = 0;
+  const removedMats = new Set(R28_REMOVED_MATERIALS);
 
   for (const name of R28_REMOVED_NODES) {
     const obj = root.getObjectByName(name);
@@ -48,7 +61,12 @@ export function applyR28Cleanup(root) {
     }
   }
 
+  const toRemove = [];
   root.traverse((obj) => {
+    if (obj.isMesh && obj.material && !Array.isArray(obj.material) && removedMats.has(obj.material.name)) {
+      toRemove.push(obj);
+      return;
+    }
     if (!obj.name) return;
     const dy = R28_Y_OFFSETS[obj.name];
     if (typeof dy === 'number' && dy !== 0) {
@@ -56,6 +74,11 @@ export function applyR28Cleanup(root) {
       adjusted++;
     }
   });
+
+  for (const obj of toRemove) {
+    obj.removeFromParent();
+    removed++;
+  }
 
   return { removed, adjusted };
 }
