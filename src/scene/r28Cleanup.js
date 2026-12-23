@@ -48,9 +48,36 @@ export const R28_Y_OFFSETS = {
   Z3_CornerPlaza_Stools: -0.14,
 };
 
+export const R28_BATCH_BOX_CUTS = [
+  // 理学院 (B10) 门前合并在 Batch_Mat_V20_PinkBrickSW_0 中的大片独立铺装广场（28 个三角面）
+  { name: 'Batch_Mat_V20_PinkBrickSW_0', minX: -145, maxX: -10, minZ: -286, maxZ: -203 },
+];
+
+function cutTrianglesInBox(mesh, { minX, maxX, minZ, maxZ }) {
+  const geo = mesh?.geometry;
+  if (!geo?.index) return 0;
+  const pos = geo.getAttribute('position');
+  const idx = geo.index.array;
+  const kept = [];
+  let removedTris = 0;
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i], b = idx[i + 1], c = idx[i + 2];
+    const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+    const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+    if (cx >= minX && cx <= maxX && cz >= minZ && cz <= maxZ) {
+      removedTris++;
+      continue;
+    }
+    kept.push(a, b, c);
+  }
+  if (removedTris > 0) geo.setIndex(kept);
+  return removedTris;
+}
+
 export function applyR28Cleanup(root) {
   let removed = 0;
   let adjusted = 0;
+  let cutTris = 0;
   const removedMats = new Set(R28_REMOVED_MATERIALS);
 
   for (const name of R28_REMOVED_NODES) {
@@ -59,6 +86,11 @@ export function applyR28Cleanup(root) {
       obj.removeFromParent();
       removed++;
     }
+  }
+
+  for (const cut of R28_BATCH_BOX_CUTS) {
+    const mesh = root.getObjectByName(cut.name);
+    if (mesh?.isMesh) cutTris += cutTrianglesInBox(mesh, cut);
   }
 
   const toRemove = [];
@@ -80,5 +112,5 @@ export function applyR28Cleanup(root) {
     removed++;
   }
 
-  return { removed, adjusted };
+  return { removed, adjusted, cutTris };
 }

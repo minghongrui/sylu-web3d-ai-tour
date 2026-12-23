@@ -10,6 +10,7 @@ import finishes from './finish.json';
  */
 
 import { installArchitecture, installSouthAxis, installPhotoDetails, lightColonnade, installBuildingShells, installScienceHall } from './architecture.js';
+import { installR29Ground } from './r29Ground.js';
 import { applyR28Cleanup } from './r28Cleanup.js';
 import replacedMaterials from './architecture.json';
 import { repairTerrain, installRoads } from './terrain.js';
@@ -710,12 +711,6 @@ export class CampusScene {
         console.warn('Terrain correction unavailable.', error);
       }
       try {
-        const roads = await gltfLoader.loadAsync('./models/roads_r21.glb');
-        installRoads(root, roads.scene);
-      } catch (error) {
-        console.warn('Road correction unavailable.', error);
-      }
-      try {
         const portals = await gltfLoader.loadAsync('./models/portals_r22.glb');
         installPhotoDetails(root, portals.scene);
       } catch (error) {
@@ -745,6 +740,21 @@ export class CampusScene {
       }
       // R28: clean up legacy ground slabs and coplanar roof/plaza Z-fighting
       root.userData.r28Cleanup = applyR28Cleanup(root);
+      try {
+        const [roads, detail] = await Promise.all([
+          gltfLoader.loadAsync('./models/roads_r29.glb'),
+          gltfLoader.loadAsync('./models/residence_r29.glb'),
+        ]);
+        installR29Ground(root, roads.scene, detail.scene);
+      } catch (error) {
+        console.warn('R29 unavailable, falling back to R21 roads.', error);
+        try {
+          const roads = await gltfLoader.loadAsync('./models/roads_r21.glb');
+          installRoads(root, roads.scene);
+        } catch (error) {
+          console.warn('Road correction unavailable.', error);
+        }
+      }
 
       let meshCount = 0;
       const asphalt = roadSurface();
