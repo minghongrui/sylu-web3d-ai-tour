@@ -35,3 +35,15 @@ test('R33 validates before swapping paths and keeps stone bands physically raise
   const bounds = key => root.getObjectByName('R29Web_R33_' + key).geometry.boundingBox;
   assert.ok(bounds('Band').min.y > bounds('Stone').max.y);
 });
+
+test('R34 keeps new plaza paving out of the woods west of Qinhu', async () => {
+  const bytes = readFileSync(new URL('../public/models/roads_r34.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  for (const key of ['Stone', 'Band', 'Paint']) {
+    const p = scene.getObjectByName('R29Web_R33_' + key).geometry.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i);
+      assert.ok(x < 170 || x > 322 || z < -133 || z > -22, key + ' inside the woodland');
+    }
+  }
+});
