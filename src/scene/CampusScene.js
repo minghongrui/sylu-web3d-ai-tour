@@ -819,7 +819,7 @@ export class CampusScene {
       }
 
       try {
-        const service = await gltfLoader.loadAsync('./models/service_r38.glb');
+        const service = await gltfLoader.loadAsync('./models/service_r39.glb');
         root.add(service.scene);
       } catch (error) {
         console.warn('Student service center unavailable.', error);
@@ -977,7 +977,7 @@ export class CampusScene {
   }
 
   async _loadAndBuildFlora(yifanCourt) {
-    const resp = await fetch('./data/campus_flora.json');
+    const resp = await fetch('./data/campus_flora.json?r=39');
     if (!resp.ok) throw new Error('Flora HTTP ' + resp.status);
     const floraData = await resp.json();
     if (yifanCourt) moveYifanShrubs(floraData);
