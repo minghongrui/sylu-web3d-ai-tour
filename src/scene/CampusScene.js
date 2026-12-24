@@ -1,3 +1,4 @@
+import { installPlaza } from './r41Plaza.js';
 import { installPerimeter } from './r40Perimeter.js';
 import replacedSigns from './replaceSigns.json';
 import finishes from './finish.json';
@@ -819,6 +820,13 @@ export class CampusScene {
         } catch (error) {
           console.warn('R32 roof and equipment repairs unavailable.', error);
         }
+      }
+
+      try {
+        const plaza = await gltfLoader.loadAsync('./models/plaza_r41.glb');
+        installPlaza(root, plaza.scene);
+      } catch (error) {
+        console.warn('Weapon plaza update unavailable.', error);
       }
 
       try {
