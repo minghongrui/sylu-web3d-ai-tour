@@ -831,7 +831,7 @@ export class CampusScene {
       }
 
       try {
-        const route = await gltfLoader.loadAsync('./models/route_r42.glb');
+        const route = await gltfLoader.loadAsync('./models/route_r43.glb');
         installRoute(root, route.scene);
       } catch (error) {
         console.warn('Dorm route update unavailable.', error);
