@@ -1,3 +1,4 @@
+import { installRoute } from './r42Route.js';
 import { installPlaza } from './r41Plaza.js';
 import { installPerimeter } from './r40Perimeter.js';
 import replacedSigns from './replaceSigns.json';
@@ -827,6 +828,13 @@ export class CampusScene {
         installPlaza(root, plaza.scene);
       } catch (error) {
         console.warn('Weapon plaza update unavailable.', error);
+      }
+
+      try {
+        const route = await gltfLoader.loadAsync('./models/route_r42.glb');
+        installRoute(root, route.scene);
+      } catch (error) {
+        console.warn('Dorm route update unavailable.', error);
       }
 
       try {

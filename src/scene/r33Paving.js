@@ -8,11 +8,13 @@ import {
 const paving = {
   Stone: [0xbab3a9, .8, .6, 0],
   Band: [0x857e77, .4, .3, 0],
-  Dining: [0xc5b7ad, .25, .125, 0],
+  Dining: [0xb9b9b6, .8, .6, 0],
+  RouteBrick: [0xa36245, .24, .116, .5],
+  Sidewalk: [0xb4b6b9, .60, .30, .5],
   Paint: [0xedece2],
 };
 
-function material(key) {
+export function material(key) {
   const [color, width, height, offset] = paving[key];
   const m = new MeshStandardMaterial({ name: 'R33_' + key, color, roughness: .86 });
   if (!width) return m;
