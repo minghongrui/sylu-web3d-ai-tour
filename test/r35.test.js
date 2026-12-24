@@ -5,7 +5,7 @@ import { Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 test('museum entrance preserves the arc, lawns and open approach in the shipped road mesh', async () => {
-  const bytes = readFileSync(new URL('../public/models/roads_r38.glb', import.meta.url));
+  const bytes = readFileSync(new URL('../public/models/roads_r40.glb', import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   scene.updateMatrixWorld(true);
   const hit = (name, x, z) => {

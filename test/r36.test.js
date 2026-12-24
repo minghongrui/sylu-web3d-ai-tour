@@ -5,7 +5,7 @@ import { Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 test('no extra asphalt or curbs behind Y dorms 1–5, retaining front access and exterior street', async () => {
-  const bytes = readFileSync(new URL('../public/models/roads_r38.glb', import.meta.url));
+  const bytes = readFileSync(new URL('../public/models/roads_r40.glb', import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   scene.updateMatrixWorld(true);
   const asphalt = 'SYLU_Asphalt_World';

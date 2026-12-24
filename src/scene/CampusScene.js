@@ -1,3 +1,4 @@
+import { installPerimeter } from './r40Perimeter.js';
 import replacedSigns from './replaceSigns.json';
 import finishes from './finish.json';
 /**
@@ -756,13 +757,15 @@ export class CampusScene {
       root.userData.r28Cleanup = applyR28Cleanup(root);
       let campusRepairs;
       try {
-        const [roads, detail, west] = await Promise.all([
-          gltfLoader.loadAsync('./models/roads_r38.glb'),
+        const [roads, detail, west, perimeter] = await Promise.all([
+          gltfLoader.loadAsync('./models/roads_r40.glb'),
           gltfLoader.loadAsync('./models/residence_r29.glb'),
-          gltfLoader.loadAsync('./models/west_r38.glb'),
+          gltfLoader.loadAsync('./models/west_r40.glb'),
+          gltfLoader.loadAsync('./models/edge_r40.glb'),
         ]);
         roads.scene.add(west.scene);
         installR29Ground(root, roads.scene, detail.scene);
+        installPerimeter(root, perimeter.scene);
         // R35 removes vehicles on the entrance paving and aligns pedestrians with the crossing.
         for (const id of ['08', '09', '15']) root.getObjectByName('R5_Roundabout_Car_' + id)?.removeFromParent();
         for (const id of ['03', '04']) {
@@ -977,7 +980,7 @@ export class CampusScene {
   }
 
   async _loadAndBuildFlora(yifanCourt) {
-    const resp = await fetch('./data/campus_flora.json?r=39');
+    const resp = await fetch('./data/campus_flora.json?r=40');
     if (!resp.ok) throw new Error('Flora HTTP ' + resp.status);
     const floraData = await resp.json();
     if (yifanCourt) moveYifanShrubs(floraData);
