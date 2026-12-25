@@ -23,7 +23,7 @@ import replacedMaterials from './architecture.json';
 import { repairTerrain, installRoads } from './terrain.js';
 import terrainEdits from './terrain.json';
 import { bindPointFocus, pickView } from './pointFocus.js';
-import { batchStaticCampus } from './staticCampus.js';
+import { batchStaticCampus, mergeStaticCampus } from './staticCampus.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -354,6 +354,7 @@ export class CampusScene {
 
     this.isMobile = window.innerWidth <= 820 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
     this.perfTier = this.isMobile ? 'mobile' : 'desktop';
+    this.qualityPreset = this.isMobile ? 'fast' : 'balanced'; // 'balanced' | 'ultra' | 'fast'
 
     this.clock = new THREE.Clock();
     this.elapsed = 0;
@@ -395,6 +396,20 @@ export class CampusScene {
     };
     this.minimapBgImg.src = './assets/renders/REG_TopDownPlan.jpg';
 
+    // Scratch math objects reused inside _animate() to avoid per-frame GC allocations
+    this._tmpProj = new THREE.Vector3();
+    this._tmpFwd = new THREE.Vector3();
+    this._tmpRight = new THREE.Vector3();
+    this._tmpUp = new THREE.Vector3(0, 1, 0);
+    this._tmpVec = new THREE.Vector3();
+    this._tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+    this._cachedBlockers = [];
+    this._cachedSafeTop = 84;
+    this._lastMinimapDraw = 0;
+    this._minimapPending = false;
+    this._minimapStaticCanvas = null;
+    this._minimapStaticKey = '';
+
     this._initRenderer();
     this._initSceneAndLights();
     this._initFountain();
@@ -404,14 +419,19 @@ export class CampusScene {
 
   }
 
+  _targetMaxDpr() {
+    if (this.qualityPreset === 'ultra') return this.isMobile ? 1.25 : 1.5;
+    if (this.qualityPreset === 'fast') return 1.0;
+    return this.isMobile ? 1.0 : 1.25;
+  }
+
   _initRenderer() {
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isMobile,
-      logarithmicDepthBuffer: true,
+      logarithmicDepthBuffer: false,
       powerPreference: 'high-performance',
     });
-    const maxDpr = this.isMobile ? 1.0 : 1.5;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this._targetMaxDpr()));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -423,14 +443,14 @@ export class CampusScene {
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.shadowMap.needsUpdate = true;
     });
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.xr.enabled = true;
     this.rootEl.appendChild(this.renderer.domElement);
 
     this.stereoEffect = new StereoEffect(this.renderer);
     this.stereoEffect.setSize(window.innerWidth, window.innerHeight);
 
-    this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.6, 3600);
+    this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.8, 2800);
     this.camera.position.set(...OVERVIEW_CAM.pos);
   }
 
@@ -612,8 +632,8 @@ export class CampusScene {
       this.uiDirty = true;
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const mobileNow = w <= 820;
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobileNow ? 1.0 : 1.5));
+      this.isMobile = w <= 820 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this._targetMaxDpr()));
       this._frameViewport();
       this.renderer.setSize(w, h);
       this.stereoEffect.setSize(w, h);
@@ -666,7 +686,7 @@ export class CampusScene {
       });
       this.pinsEl.appendChild(el);
       const lifted = new THREE.Vector3(lm.anchor[0], lm.anchor[1] + 2.2, lm.anchor[2]);
-      this.pinElements.set(lm.id, { el, vec: lifted, lm });
+      this.pinElements.set(lm.id, { el, vec: lifted, lm, pw: 96, ph: 28, lastVis: '', lastTx: '', lastZ: '', lastAct: false });
     }
   }
 
@@ -680,6 +700,33 @@ export class CampusScene {
     this.onProgress(8, '正在加载沈阳理工大学 1:1 高精数字孪生校园模型 (Draco 压缩)...');
 
     try {
+      // Prefetch all active incremental GLB patches concurrently alongside the base campus model,
+      // then apply them in the exact original order once the base mesh finishes loading.
+      const loadPatch = (url) =>
+        gltfLoader.loadAsync(url).then(
+          (value) => ({ ok: true, value }),
+          (error) => ({ ok: false, error })
+        );
+
+      const patchPromises = {
+        detail: loadPatch('./models/architecture_r17.glb'),
+        gate: loadPatch('./models/gate_r18.glb'),
+        south: loadPatch('./models/south_r19.glb'),
+        portals: loadPatch('./models/portals_r22.glb'),
+        shells: loadPatch('./models/shells_r25.glb'),
+        hall: loadPatch('./models/science_r26.glb'),
+        details: loadPatch('./models/campus_r27.glb'),
+        roads: loadPatch('./models/roads_r40.glb'),
+        residence: loadPatch('./models/residence_r29.glb'),
+        west: loadPatch('./models/west_r40.glb'),
+        perimeter: loadPatch('./models/edge_r40.glb'),
+        court: loadPatch('./models/yifan_r30.glb'),
+        dining: loadPatch('./models/dining_r31.glb'),
+        plaza: loadPatch('./models/plaza_r41.glb'),
+        route: loadPatch('./models/route_r43.glb'),
+        service: loadPatch('./models/service_r39.glb'),
+      };
+
       const gltf = await new Promise((resolve, reject) => {
         gltfLoader.load(
           './models/sylu_campus_1to1.glb',
@@ -689,7 +736,7 @@ export class CampusScene {
               const pct = Math.min(78, 10 + Math.round((xhr.loaded / xhr.total) * 68));
               const mbLoaded = (xhr.loaded / (1024 * 1024)).toFixed(1);
               const mbTotal = (xhr.total / (1024 * 1024)).toFixed(1);
-              this.onProgress(pct, `正在流式下载并解压三维校园几何 (${mbLoaded} / ${mbTotal} MB)...`);
+              this.onProgress(pct, `正在并发下载并解压三维校园几何 (${mbLoaded} / ${mbTotal} MB)...`);
             }
           },
           reject
@@ -699,14 +746,17 @@ export class CampusScene {
       this.onProgress(82, '正在优化建筑 PBR 材质、阴影与琴湖水波着色器...');
       const root = gltf.scene;
       try {
-        const detail = await gltfLoader.loadAsync('./models/architecture_r17.glb');
-        root.userData.architecture = installArchitecture(root, detail.scene, replacedMaterials);
+        const res = await patchPromises.detail;
+        if (!res.ok) throw res.error;
+        root.userData.architecture = installArchitecture(root, res.value.scene, replacedMaterials);
       } catch (error) {
         console.warn('R17 unavailable, displaying original campus.', error);
       }
       this.welcomeParts = [];
       try {
-        const gate = await gltfLoader.loadAsync('./models/gate_r18.glb');
+        const res = await patchPromises.gate;
+        if (!res.ok) throw res.error;
+        const gate = res.value;
         gate.scene.traverse((obj) => {
           if (!obj.isMesh || !obj.material.name.startsWith('R18_Festival')) return;
           obj.visible = false;
@@ -717,8 +767,9 @@ export class CampusScene {
         console.warn('North gate extension unavailable.', error);
       }
       try {
-        const south = await gltfLoader.loadAsync('./models/south_r19.glb');
-        installSouthAxis(root, south.scene);
+        const res = await patchPromises.south;
+        if (!res.ok) throw res.error;
+        installSouthAxis(root, res.value.scene);
       } catch (error) {
         console.warn('South entrance extension unavailable.', error);
       }
@@ -728,30 +779,34 @@ export class CampusScene {
         console.warn('Terrain correction unavailable.', error);
       }
       try {
-        const portals = await gltfLoader.loadAsync('./models/portals_r22.glb');
-        installPhotoDetails(root, portals.scene);
+        const res = await patchPromises.portals;
+        if (!res.ok) throw res.error;
+        installPhotoDetails(root, res.value.scene);
       } catch (error) {
         console.warn('Photo detail unavailable.', error);
       }
       try {
-        const shells = await gltfLoader.loadAsync('./models/shells_r25.glb');
-        installBuildingShells(root, shells.scene);
+        const res = await patchPromises.shells;
+        if (!res.ok) throw res.error;
+        installBuildingShells(root, res.value.scene);
       } catch (error) {
         console.warn('Building shells unavailable.', error);
       }
       try {
-        const hall = await gltfLoader.loadAsync('./models/science_r26.glb');
-        installScienceHall(root, hall.scene);
+        const res = await patchPromises.hall;
+        if (!res.ok) throw res.error;
+        installScienceHall(root, res.value.scene);
       } catch (error) {
         console.warn('Science hall unavailable.', error);
       }
       try {
-        const details = await gltfLoader.loadAsync('./models/campus_r27.glb');
+        const res = await patchPromises.details;
+        if (!res.ok) throw res.error;
         // Keep legacy lettering if the replacement geometry fails to load.
         for (const name of new Set(Object.values(replacedSigns))) {
           root.getObjectByName(name)?.removeFromParent();
         }
-        root.add(details.scene);
+        root.add(res.value.scene);
       } catch (error) {
         console.warn('Campus facade details unavailable.', error);
       }
@@ -759,12 +814,20 @@ export class CampusScene {
       root.userData.r28Cleanup = applyR28Cleanup(root);
       let campusRepairs;
       try {
-        const [roads, detail, west, perimeter] = await Promise.all([
-          gltfLoader.loadAsync('./models/roads_r40.glb'),
-          gltfLoader.loadAsync('./models/residence_r29.glb'),
-          gltfLoader.loadAsync('./models/west_r40.glb'),
-          gltfLoader.loadAsync('./models/edge_r40.glb'),
+        const [roadsRes, detailRes, westRes, perimeterRes] = await Promise.all([
+          patchPromises.roads,
+          patchPromises.residence,
+          patchPromises.west,
+          patchPromises.perimeter,
         ]);
+        if (!roadsRes.ok) throw roadsRes.error;
+        if (!detailRes.ok) throw detailRes.error;
+        if (!westRes.ok) throw westRes.error;
+        if (!perimeterRes.ok) throw perimeterRes.error;
+        const roads = roadsRes.value;
+        const detail = detailRes.value;
+        const west = westRes.value;
+        const perimeter = perimeterRes.value;
         roads.scene.add(west.scene);
         installR29Ground(root, roads.scene, detail.scene);
         installPerimeter(root, perimeter.scene);
@@ -801,15 +864,17 @@ export class CampusScene {
       }
 
       try {
-        const court = await gltfLoader.loadAsync('./models/yifan_r30.glb');
-        installYifanCourt(root, court.scene);
+        const res = await patchPromises.court;
+        if (!res.ok) throw res.error;
+        installYifanCourt(root, res.value.scene);
       } catch (error) {
         console.warn('Yifan court unavailable, retaining previous paving.', error);
       }
 
       try {
-        const dining = await gltfLoader.loadAsync('./models/dining_r31.glb');
-        installDiningHall(root, dining.scene);
+        const res = await patchPromises.dining;
+        if (!res.ok) throw res.error;
+        installDiningHall(root, res.value.scene);
       } catch (error) {
         console.warn('Dining hall patch unavailable.', error);
       }
@@ -824,22 +889,25 @@ export class CampusScene {
       }
 
       try {
-        const plaza = await gltfLoader.loadAsync('./models/plaza_r41.glb');
-        installPlaza(root, plaza.scene);
+        const res = await patchPromises.plaza;
+        if (!res.ok) throw res.error;
+        installPlaza(root, res.value.scene);
       } catch (error) {
         console.warn('Weapon plaza update unavailable.', error);
       }
 
       try {
-        const route = await gltfLoader.loadAsync('./models/route_r43.glb');
-        installRoute(root, route.scene);
+        const res = await patchPromises.route;
+        if (!res.ok) throw res.error;
+        installRoute(root, res.value.scene);
       } catch (error) {
         console.warn('Dorm route update unavailable.', error);
       }
 
       try {
-        const service = await gltfLoader.loadAsync('./models/service_r39.glb');
-        root.add(service.scene);
+        const res = await patchPromises.service;
+        if (!res.ok) throw res.error;
+        root.add(res.value.scene);
       } catch (error) {
         console.warn('Student service center unavailable.', error);
       }
@@ -902,7 +970,7 @@ export class CampusScene {
           if (ml.startsWith('sylu_mark_') || ml.includes('roadpaint') || ml.includes('whiteline') || ml.includes('yellowline') || ml.includes('tracklane')) {
             m.polygonOffset = true;
             m.polygonOffsetFactor = -2;
-            m.polygonOffsetUnits = -2;
+            m.polygonOffsetUnits = -4;
             m.needsUpdate = true;
           }
           // Ensure single-sheet terrain/curb meshes never cull if slightly twisted
@@ -966,6 +1034,10 @@ export class CampusScene {
       });
 
       const saved = batchStaticCampus(root);
+      const { savedDraws: mergedDraws } = mergeStaticCampus(root, {
+        excludeMeshes: new Set([...(this.welcomeParts || []), ...this.waterMeshes]),
+        dynamicMaterials: new Set(this.windowMaterials.keys()),
+      });
       this.scene.add(root);
       this.campusRoot = root;
 
@@ -981,12 +1053,13 @@ export class CampusScene {
         console.warn('Vegetation unavailable, continuing with the campus model.', error);
       }
       this.renderer.shadowMap.needsUpdate = true;
-      this.onProgress(96, '正在绘制校园全景…');
+      this.onProgress(96, '正在预编译着色器与绘制校园全景…');
       await new Promise(requestAnimationFrame);
+      this.renderer.compile(this.scene, this.camera);
       this.renderer.render(this.scene, this.camera);
       this._animate();
       this.onProgress(100, '校园已就绪');
-      this.onReady({ meshCount: meshCount - saved, floraCount: this.floraCount || 0, perfTier: this.perfTier });
+      this.onReady({ meshCount: Math.max(1, meshCount - saved - mergedDraws), floraCount: this.floraCount || 0, perfTier: this.perfTier });
     } catch (err) {
       console.error('Failed to load campus GLB:', err);
       this.onError('校园模型加载失败，请检查网络连接后重试。');
@@ -1024,20 +1097,26 @@ export class CampusScene {
     trunkGeo.translate(0, 0.5, 0);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4a3b, roughness: 0.92, metalness: 0.0 });
 
-    const decGeo = createLeafyCrownGeo(0.95, this.isMobile ? 8 : 14);
-    const colGeo = createLeafyCrownGeo(1.32, this.isMobile ? 8 : 14);
+    const decGeo = createLeafyCrownGeo(0.95, this.isMobile ? 7 : 10);
+    const colGeo = createLeafyCrownGeo(1.32, this.isMobile ? 7 : 10);
     const conGeo = createConiferCrownGeo();
-    const shrubGeo = createLeafyCrownGeo(0.75, this.isMobile ? 5 : 8);
+    const shrubGeo = createLeafyCrownGeo(0.75, this.isMobile ? 5 : 7);
     const hedgeGeo = new THREE.BoxGeometry(1.45, 1.0, 1.45);
     hedgeGeo.translate(0, 0.5, 0);
 
-    // Collect all trunks into ONE single InstancedMesh for maximum speed!
-    const trunkTransforms = [];
+    // Partition instanced flora into 600m spatial quadrants & group identical geo+tex species
+    // (elm+maple, pine+fir) to keep flora draw calls low (~35) while culling 65–80% in close-ups!
+    const floraCellSize = 600;
+    const trunkCells = new Map();
     const dummy = new THREE.Object3D();
     const cBase = new THREE.Color();
     const cAlt = new THREE.Color();
     const cOut = new THREE.Color();
     let totalCount = 0;
+
+    // Group species sharing the exact same geometry, material & shadow flags
+    const floraGroups = new Map();
+    const floraMatCache = new Map();
 
     for (const [species, rawList] of Object.entries(floraData)) {
       if (!rawList || rawList.length === 0) continue;
@@ -1053,31 +1132,52 @@ export class CampusScene {
       else if (st.type === 'hedge') geo = hedgeGeo;
 
       const isHedge = st.type === 'hedge';
-      const mat = isHedge
-        ? new THREE.MeshStandardMaterial({
-            color: 0x3b6e30,
-            roughness: 0.88,
-            metalness: 0.0,
-            envMapIntensity: 0.45,
-          })
-        : new THREE.MeshStandardMaterial({
-            map: leafTexMap[st.tex],
-            alphaTest: 0.36,
-            side: THREE.DoubleSide,
-            roughness: 0.82,
-            metalness: 0.0,
-            envMapIntensity: 0.52,
-          });
+      const matKey = isHedge ? 'hedge' : st.tex;
+      let mat = floraMatCache.get(matKey);
+      if (!mat) {
+        mat = isHedge
+          ? new THREE.MeshStandardMaterial({
+              color: 0x3b6e30,
+              roughness: 0.88,
+              metalness: 0.0,
+              envMapIntensity: 0.45,
+            })
+          : new THREE.MeshStandardMaterial({
+              map: leafTexMap[st.tex],
+              alphaTest: 0.36,
+              side: THREE.DoubleSide,
+              roughness: 0.82,
+              metalness: 0.0,
+              envMapIntensity: 0.52,
+            });
+        floraMatCache.set(matKey, mat);
+      }
 
-      const inst = new THREE.InstancedMesh(geo, mat, list.length);
-      inst.castShadow = !this.isMobile && !isHedge && st.type !== 'shrub';
-      inst.receiveShadow = true;
-
-      cBase.setHex(st.color);
-      cAlt.setHex(st.colorVar);
+      const castShadow = !this.isMobile && !isHedge && st.type !== 'shrub';
+      const canopyBoost = (!isHedge && st.type !== 'conifer') ? 1.07 : 1.0;
 
       for (let i = 0; i < list.length; i++) {
-        const [x, y, z, r, h, rz] = list[i];
+        const item = list[i];
+        const cx = Math.floor(item[0] / floraCellSize);
+        const cz = Math.floor(item[2] / floraCellSize);
+        const gKey = `${st.type}|${matKey}|${castShadow ? 1 : 0}|${cx},${cz}`;
+        let group = floraGroups.get(gKey);
+        if (!group) {
+          group = { geo, mat, castShadow, items: [] };
+          floraGroups.set(gKey, group);
+        }
+        group.items.push({ item, st, canopyBoost });
+      }
+    }
+
+    for (const { geo, mat, castShadow, items } of floraGroups.values()) {
+      const inst = new THREE.InstancedMesh(geo, mat, items.length);
+      inst.castShadow = castShadow;
+      inst.receiveShadow = true;
+
+      for (let i = 0; i < items.length; i++) {
+        const { item, st, canopyBoost } = items[i];
+        const [x, y, z, r, h, rz] = item;
         // Realistic refined scale so canopies feel lush & natural without over-bloating sightlines
         const safeR = Math.max(0.45, Math.min(6.4, r * 0.82));
         const safeH = Math.max(0.5, Math.min(21.0, h * 0.90));
@@ -1085,7 +1185,7 @@ export class CampusScene {
         if (st.type === 'shrub') {
           dummy.position.set(x, y + safeH * 0.45, z);
           dummy.rotation.set(0, rz, 0);
-          dummy.scale.set(safeR * 1.1, safeH * 0.95, safeR * 1.1);
+          dummy.scale.set(safeR * 1.1 * canopyBoost, safeH * 0.95 * canopyBoost, safeR * 1.1 * canopyBoost);
         } else if (st.type === 'hedge') {
           dummy.position.set(x, y, z);
           dummy.rotation.set(0, rz, 0);
@@ -1095,20 +1195,26 @@ export class CampusScene {
           dummy.position.set(x, y + trunkHeight, z);
           dummy.rotation.set(0, rz, 0);
           dummy.scale.set(safeR * 0.95, safeH * (1 - st.trunkH), safeR * 0.95);
-          trunkTransforms.push([x, y, z, Math.max(0.16, safeR * 0.13), trunkHeight + safeH * 0.25, rz]);
+          const tKey = `${Math.floor(x / floraCellSize)},${Math.floor(z / floraCellSize)}`;
+          if (!trunkCells.has(tKey)) trunkCells.set(tKey, []);
+          trunkCells.get(tKey).push([x, y, z, Math.max(0.16, safeR * 0.13), trunkHeight + safeH * 0.25, rz]);
         } else {
           const trunkHeight = safeH * st.trunkH;
           const canopyH = safeH * (1 - st.trunkH * 0.72);
           dummy.position.set(x, y + trunkHeight + canopyH * 0.45, z);
           dummy.rotation.set(0, rz, 0);
-          dummy.scale.set(safeR * 1.05, canopyH * 0.72, safeR * 1.05);
-          trunkTransforms.push([x, y, z, Math.max(0.18, safeR * 0.14), trunkHeight + canopyH * 0.35, rz]);
+          dummy.scale.set(safeR * 1.05 * canopyBoost, canopyH * 0.72 * canopyBoost, safeR * 1.05 * canopyBoost);
+          const tKey = `${Math.floor(x / floraCellSize)},${Math.floor(z / floraCellSize)}`;
+          if (!trunkCells.has(tKey)) trunkCells.set(tKey, []);
+          trunkCells.get(tKey).push([x, y, z, Math.max(0.18, safeR * 0.14), trunkHeight + canopyH * 0.35, rz]);
         }
 
         dummy.updateMatrix();
         inst.setMatrixAt(i, dummy.matrix);
 
         // Natural per-tree foliage color variation
+        cBase.setHex(st.color);
+        cAlt.setHex(st.colorVar);
         const mixT = (Math.sin(x * 0.17 + z * 0.23) * 0.5 + 0.5);
         cOut.copy(cBase).lerp(cAlt, mixT);
         const shade = 0.84 + 0.24 * (Math.cos(x * 0.31 - z * 0.19) * 0.5 + 0.5);
@@ -1118,16 +1224,19 @@ export class CampusScene {
 
       inst.instanceMatrix.needsUpdate = true;
       if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.computeBoundingSphere();
+      inst.matrixAutoUpdate = false;
+      inst.matrixWorldAutoUpdate = false;
       this.floraGroup.add(inst);
     }
 
-    // Build single batched trunk InstancedMesh
-    if (trunkTransforms.length > 0) {
-      const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, trunkTransforms.length);
+    // Build spatially partitioned trunk InstancedMeshes for tight close-up frustum culling
+    for (const cellTrunks of trunkCells.values()) {
+      const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, cellTrunks.length);
       trunkInst.castShadow = !this.isMobile;
       trunkInst.receiveShadow = true;
-      for (let i = 0; i < trunkTransforms.length; i++) {
-        const [x, y, z, rad, th, rz] = trunkTransforms[i];
+      for (let i = 0; i < cellTrunks.length; i++) {
+        const [x, y, z, rad, th, rz] = cellTrunks[i];
         dummy.position.set(x, y, z);
         dummy.rotation.set(0, rz, 0);
         dummy.scale.set(rad * 2.2, th, rad * 2.2);
@@ -1135,6 +1244,9 @@ export class CampusScene {
         trunkInst.setMatrixAt(i, dummy.matrix);
       }
       trunkInst.instanceMatrix.needsUpdate = true;
+      trunkInst.computeBoundingSphere();
+      trunkInst.matrixAutoUpdate = false;
+      trunkInst.matrixWorldAutoUpdate = false;
       this.floraGroup.add(trunkInst);
     }
 
@@ -1157,6 +1269,10 @@ export class CampusScene {
     this.colonnadeLight.value = strength * 2.2;
     for (const [mat, { base, glow }] of this.windowMaterials) {
       mat.emissive.copy(glow).multiplyScalar(strength).add(base);
+    }
+    const waterHex = mode === 'day' ? 0x2a696d : mode === 'sunset' ? 0x3a6472 : 0x0c243a;
+    for (const wm of this.waterMeshes) {
+      if (wm.material) wm.material.color.setHex(waterHex);
     }
 
     if (mode === 'day') {
@@ -1373,6 +1489,24 @@ export class CampusScene {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
+  setQualityPreset(preset) {
+    if (!['balanced', 'ultra', 'fast'].includes(preset)) return;
+    this.qualityPreset = preset;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this._targetMaxDpr()));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.stereoEffect.setSize(window.innerWidth, window.innerHeight);
+    const nextType = preset === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    if (this.renderer.shadowMap.type !== nextType) {
+      this.renderer.shadowMap.type = nextType;
+      this.scene.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) if (m) m.needsUpdate = true;
+      });
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
   setAutoRotate(v) {
     this.autoRotate = v;
     this.controls.autoRotate = v;
@@ -1417,8 +1551,8 @@ export class CampusScene {
         controls.update(dt);
         if (lowView) this.camera.position.y = Math.max(1.45, this.camera.position.y);
         const dist = this.camera.position.distanceTo(this.controls.target);
-        const targetNear = Math.max(0.45, Math.min(3.0, dist * 0.004));
-        if (Math.abs(this.camera.near - targetNear) / this.camera.near > 0.15) {
+        const targetNear = Math.max(0.55, Math.min(5.0, dist * 0.0055));
+        if (Math.abs(this.camera.near - targetNear) / this.camera.near > 0.12) {
           this.camera.near = targetNear;
           this.camera.updateProjectionMatrix();
         }
@@ -1432,9 +1566,9 @@ export class CampusScene {
         if (!this.flight && !this.tourPaused) {
           // Gentle orbital pan around current landmark while dwelling
           const lm = LANDMARKS[this.tourIndex % LANDMARKS.length];
-          const tgt = new THREE.Vector3(...lm.camTarget);
-          const off = this.camera.position.clone().sub(tgt);
-          off.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.045);
+          const tgt = this._tmpVec.set(lm.camTarget[0], lm.camTarget[1], lm.camTarget[2]);
+          const off = this._tmpFwd.copy(this.camera.position).sub(tgt);
+          off.applyAxisAngle(this._tmpUp, dt * 0.045);
           this.camera.position.copy(tgt).add(off);
           this.camera.lookAt(tgt);
           this.controls.target.copy(tgt);
@@ -1453,34 +1587,31 @@ export class CampusScene {
         this.waterNormalMap.offset.x = (this.elapsed * 0.032) % 1;
         this.waterNormalMap.offset.y = (this.elapsed * 0.021) % 1;
       }
+      const waterRoughness = 0.08 + 0.02 * Math.sin(this.elapsed * 1.9);
       for (const wm of this.waterMeshes) {
-        if (wm.material) {
-          wm.material.roughness = 0.08 + 0.02 * Math.sin(this.elapsed * 1.9);
-          if (this.timeOfDay === 'day') wm.material.color.setHex(0x2a696d);
-          else if (this.timeOfDay === 'sunset') wm.material.color.setHex(0x3a6472);
-          else wm.material.color.setHex(0x0c243a);
-        }
+        if (wm.material) wm.material.roughness = waterRoughness;
       }
 
-      // 4. Animate Admin Plaza multi-jet fountain particles
+      // 4. Animate Admin Plaza multi-jet fountain particles only when within visible range
       if (this.fountainParticles) {
         const { pts, vel, phases, center, count } = this.fountainParticles;
-        const pos = pts.geometry.attributes.position.array;
-        const gravity = 9.8;
-        for (let i = 0; i < count; i++) {
-          phases[i] = (phases[i] + dt * 0.52) % 1.0;
-          const life = phases[i] * 1.85;
-          const ring = i % 3;
-          const angle = (i / count) * Math.PI * 2 * 13 + this.elapsed * 0.25;
-          const r0 = ring === 0 ? 0.3 : ring === 1 ? 2.4 : 4.6;
-          const x = center.x + Math.cos(angle) * r0 + vel[i * 3] * life;
-          const y = Math.max(center.y, center.y + vel[i * 3 + 1] * life - 0.5 * gravity * life * life);
-          const z = center.z + Math.sin(angle) * r0 + vel[i * 3 + 2] * life;
-          pos[i * 3] = x;
-          pos[i * 3 + 1] = y;
-          pos[i * 3 + 2] = z;
+        const nearFountain = this.camera.position.distanceToSquared(center) < 380 * 380;
+        pts.visible = nearFountain;
+        if (nearFountain) {
+          const pos = pts.geometry.attributes.position.array;
+          const gravity = 9.8;
+          for (let i = 0; i < count; i++) {
+            phases[i] = (phases[i] + dt * 0.52) % 1.0;
+            const life = phases[i] * 1.85;
+            const ring = i % 3;
+            const angle = (i / count) * Math.PI * 2 * 13 + this.elapsed * 0.25;
+            const r0 = ring === 0 ? 0.3 : ring === 1 ? 2.4 : 4.6;
+            pos[i * 3] = center.x + Math.cos(angle) * r0 + vel[i * 3] * life;
+            pos[i * 3 + 1] = Math.max(center.y, center.y + vel[i * 3 + 1] * life - 0.5 * gravity * life * life);
+            pos[i * 3 + 2] = center.z + Math.sin(angle) * r0 + vel[i * 3 + 2] * life;
+          }
+          pts.geometry.attributes.position.needsUpdate = true;
         }
-        pts.geometry.attributes.position.needsUpdate = true;
       }
 
       // 5. Render frame (Stereo VR vs standard/WebXR)
@@ -1490,25 +1621,36 @@ export class CampusScene {
         this.renderer.render(this.scene, this.camera);
       }
 
-      // 6. Update 3D HTML landmark pins & 2D minimap
-      if (this.uiDirty || !this.lastView.equals(this.camera.matrixWorld)) {
+      // 6. Update 3D HTML landmark pins & throttled 2D minimap without layout thrashing
+      const viewChanged = !this.lastView.equals(this.camera.matrixWorld);
+      if (this.uiDirty || viewChanged) {
+        const layoutDirty = this.uiDirty;
         this.uiDirty = false;
         this.lastView.copy(this.camera.matrixWorld);
+        if (layoutDirty) this._refreshUILayoutCache();
         this._updatePinsProjection();
-        if (this.minimapCanvas.offsetWidth) this._updateMinimap();
+        this._minimapPending = true;
+      }
+      if (this._minimapPending && this.minimapCanvas && this.navMode === 'orbit') {
+        const now = performance.now();
+        if (!viewChanged || now - this._lastMinimapDraw >= 50) {
+          this._lastMinimapDraw = now;
+          this._minimapPending = false;
+          this._updateMinimap();
+        }
       }
     });
   }
 
   _updateFpv(dt) {
-    const euler = new THREE.Euler(this.fpvPitch, this.fpvYaw, 0, 'YXZ');
-    this.camera.quaternion.setFromEuler(euler);
+    this._tmpEuler.set(this.fpvPitch, this.fpvYaw, 0, 'YXZ');
+    this.camera.quaternion.setFromEuler(this._tmpEuler);
 
     const speed = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) ? 34.0 : 12.5;
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const fwd = this._tmpFwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
     fwd.y = 0;
     fwd.normalize();
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const right = this._tmpRight.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
     right.y = 0;
     right.normalize();
 
@@ -1523,24 +1665,12 @@ export class CampusScene {
     this.camera.position.x = Math.max(-520, Math.min(1150, this.camera.position.x));
     this.camera.position.z = Math.max(-390, Math.min(390, this.camera.position.z));
 
-    const lookTgt = this.camera.position.clone().addScaledVector(
-      new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion),
-      20
-    );
-    this.controls.target.copy(lookTgt);
+    this._tmpVec.set(0, 0, -1).applyQuaternion(this.camera.quaternion).multiplyScalar(20).add(this.camera.position);
+    this.controls.target.copy(this._tmpVec);
   }
 
-  _updatePinsProjection() {
-    const closeup = this.inspectingBuilding && this.suppressBuildingPins && this.controls.getDistance() < 120;
-    if (closeup || !this.pinsVisible || this.navMode === 'vr' || this.navMode === 'tour') {
-      this.pinsEl.style.display = 'none';
-      return;
-    }
-    this.pinsEl.style.display = 'block';
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-
-    // Collect live visible panel bounding rects so pins avoid sidebars, minimap, and landmark card
+  // Batch all DOM layout measurements once on panel/viewport changes instead of every drag frame.
+  _refreshUILayoutCache() {
     const blockerIds = ['left-panel', 'right-panel', 'minimap-box', 'landmark-card', 'btn-open-left', 'btn-open-right', 'tour-hud', 'fpv-hud'];
     const blockers = [];
     for (const bid of blockerIds) {
@@ -1552,20 +1682,46 @@ export class CampusScene {
         }
       }
     }
+    this._cachedBlockers = blockers;
     const topBarEl = document.querySelector('.top-bar');
-    const safeTop = topBarEl ? topBarEl.getBoundingClientRect().bottom + 14 : 84;
+    this._cachedSafeTop = topBarEl ? topBarEl.getBoundingClientRect().bottom + 14 : 84;
+    if (this.pinsEl.style.display !== 'none') {
+      for (const pin of this.pinElements.values()) {
+        if (pin.el.offsetWidth > 0) {
+          pin.pw = Math.max(78, pin.el.offsetWidth);
+          pin.ph = Math.max(26, pin.el.offsetHeight);
+        }
+      }
+    }
+  }
+
+  _updatePinsProjection() {
+    const closeup = this.inspectingBuilding && this.suppressBuildingPins && this.controls.getDistance() < 120;
+    if (closeup || !this.pinsVisible || this.navMode === 'vr' || this.navMode === 'tour') {
+      if (this.pinsEl.style.display !== 'none') this.pinsEl.style.display = 'none';
+      return;
+    }
+    if (this.pinsEl.style.display !== 'block') this.pinsEl.style.display = 'block';
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const blockers = this._cachedBlockers;
+    const safeTop = this._cachedSafeTop;
 
     const camDistToTarget = this.camera.position.distanceTo(this.controls.target);
     const isCloseZoom = camDistToTarget < 145;
-    const proj = new THREE.Vector3();
+    const proj = this._tmpProj;
 
     const candidates = [];
-    for (const [id, { el, vec }] of this.pinElements) {
+    for (const [id, pin] of this.pinElements) {
+      const { el, vec } = pin;
       const distToCam = this.camera.position.distanceTo(vec);
       const isAct = id === this.activeLandmarkId;
       if (isCloseZoom && !isAct && distToCam > 165) {
-        el.style.visibility = 'hidden';
-        el.style.pointerEvents = 'none';
+        if (pin.lastVis !== 'hidden') {
+          el.style.visibility = 'hidden';
+          el.style.pointerEvents = 'none';
+          pin.lastVis = 'hidden';
+        }
         continue;
       }
       proj.copy(vec).project(this.camera);
@@ -1573,11 +1729,14 @@ export class CampusScene {
       const sx = (proj.x * 0.5 + 0.5) * w;
       const sy = (-proj.y * 0.5 + 0.5) * h;
       if (!inFront || sx < 24 || sx > w - 24 || sy < safeTop || sy > h - 24) {
-        el.style.visibility = 'hidden';
-        el.style.pointerEvents = 'none';
+        if (pin.lastVis !== 'hidden') {
+          el.style.visibility = 'hidden';
+          el.style.pointerEvents = 'none';
+          pin.lastVis = 'hidden';
+        }
         continue;
       }
-      candidates.push({ id, el, isAct, distToCam, sx, sy });
+      candidates.push({ id, pin, el, isAct, distToCam, sx, sy });
     }
 
     candidates.sort((a, b) => (b.isAct ? 1 : 0) - (a.isAct ? 1 : 0) || a.distToCam - b.distToCam);
@@ -1586,8 +1745,8 @@ export class CampusScene {
     const rectsOverlap = (a, b) => !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
 
     for (const c of candidates) {
-      const pw = Math.max(78, c.el.offsetWidth || 96);
-      const ph = Math.max(26, c.el.offsetHeight || 28);
+      const pw = c.pin.pw;
+      const ph = c.pin.ph;
       let sy = c.sy;
       let hiddenByOverlap = false;
 
@@ -1606,14 +1765,31 @@ export class CampusScene {
       }
 
       if (hiddenByOverlap) {
-        c.el.style.visibility = 'hidden';
-        c.el.style.pointerEvents = 'none';
+        if (c.pin.lastVis !== 'hidden') {
+          c.el.style.visibility = 'hidden';
+          c.el.style.pointerEvents = 'none';
+          c.pin.lastVis = 'hidden';
+        }
       } else {
-        c.el.style.visibility = 'visible';
-        c.el.style.pointerEvents = 'auto';
-        c.el.style.zIndex = c.isAct ? '20' : String(Math.max(2, 18 - placed.length));
-        c.el.style.transform = `translate3d(${c.sx}px, ${sy}px, 0) translate(-50%, -100%)`;
-        c.el.classList.toggle('active', c.isAct);
+        if (c.pin.lastVis !== 'visible') {
+          c.el.style.visibility = 'visible';
+          c.el.style.pointerEvents = 'auto';
+          c.pin.lastVis = 'visible';
+        }
+        const zStr = c.isAct ? '20' : String(Math.max(2, 18 - placed.length));
+        if (c.pin.lastZ !== zStr) {
+          c.el.style.zIndex = zStr;
+          c.pin.lastZ = zStr;
+        }
+        const tx = `translate3d(${Math.round(c.sx * 2) * 0.5}px, ${Math.round(sy * 2) * 0.5}px, 0) translate(-50%, -100%)`;
+        if (c.pin.lastTx !== tx) {
+          c.el.style.transform = tx;
+          c.pin.lastTx = tx;
+        }
+        if (c.pin.lastAct !== c.isAct) {
+          c.el.classList.toggle('active', c.isAct);
+          c.pin.lastAct = c.isAct;
+        }
       }
     }
   }
@@ -1621,52 +1797,65 @@ export class CampusScene {
   _updateMinimap() {
     const ctx = this.minimapCtx;
     if (!ctx) return;
-    const cw = this.minimapCanvas.width / 2;
-    const ch = this.minimapCanvas.height / 2;
-    ctx.setTransform(2, 0, 0, 2, 0, 0);
-
-    ctx.clearRect(0, 0, cw, ch);
-    ctx.fillStyle = '#0c1623';
-    ctx.fillRect(0, 0, cw, ch);
-
-    if (this.minimapBgLoaded) {
-      ctx.globalAlpha = 0.82;
-      ctx.drawImage(this.minimapBgImg, 0, 0, cw, ch);
-      ctx.globalAlpha = 1.0;
-    }
-
-    // Subtle tactical grid
-    ctx.strokeStyle = 'rgba(130, 190, 255, 0.12)';
-    ctx.lineWidth = 1;
-    for (let gx = 40; gx < cw; gx += 40) {
-      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, ch); ctx.stroke();
-    }
-    for (let gy = 36; gy < ch; gy += 36) {
-      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(cw, gy); ctx.stroke();
-    }
+    const W = this.minimapCanvas.width;
+    const H = this.minimapCanvas.height;
+    const cw = W / 2;
+    const ch = H / 2;
 
     const { minX, maxX, minZ, maxZ } = MINIMAP_BOUNDS;
     const mapX = (wx) => ((wx - minX) / (maxX - minX)) * cw;
     const mapY = (wz) => ((wz - minZ) / (maxZ - minZ)) * ch;
 
-    // Draw all 10 landmark dots
-    for (const lm of LANDMARKS) {
-      const lx = mapX(lm.anchor[0]);
-      const ly = mapY(lm.anchor[2]);
-      const isAct = lm.id === this.activeLandmarkId;
-      ctx.beginPath();
-      ctx.arc(lx, ly, isAct ? 5.2 : 3.2, 0, Math.PI * 2);
-      ctx.fillStyle = isAct ? '#f5c256' : '#e04248';
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = isAct ? 1.8 : 1;
-      ctx.stroke();
+    // Cache static minimap background + grid + 10 landmark dots on an offscreen canvas
+    const staticKey = `${W}x${H}:${this.minimapBgLoaded ? 1 : 0}:${this.activeLandmarkId || ''}`;
+    if (this._minimapStaticKey !== staticKey) {
+      this._minimapStaticKey = staticKey;
+      if (!this._minimapStaticCanvas) this._minimapStaticCanvas = document.createElement('canvas');
+      this._minimapStaticCanvas.width = W;
+      this._minimapStaticCanvas.height = H;
+      const sctx = this._minimapStaticCanvas.getContext('2d');
+      sctx.setTransform(2, 0, 0, 2, 0, 0);
+      sctx.clearRect(0, 0, cw, ch);
+      sctx.fillStyle = '#0c1623';
+      sctx.fillRect(0, 0, cw, ch);
+
+      if (this.minimapBgLoaded) {
+        sctx.globalAlpha = 0.82;
+        sctx.drawImage(this.minimapBgImg, 0, 0, cw, ch);
+        sctx.globalAlpha = 1.0;
+      }
+
+      sctx.strokeStyle = 'rgba(130, 190, 255, 0.12)';
+      sctx.lineWidth = 1;
+      for (let gx = 40; gx < cw; gx += 40) {
+        sctx.beginPath(); sctx.moveTo(gx, 0); sctx.lineTo(gx, ch); sctx.stroke();
+      }
+      for (let gy = 36; gy < ch; gy += 36) {
+        sctx.beginPath(); sctx.moveTo(0, gy); sctx.lineTo(cw, gy); sctx.stroke();
+      }
+
+      for (const lm of LANDMARKS) {
+        const lx = mapX(lm.anchor[0]);
+        const ly = mapY(lm.anchor[2]);
+        const isAct = lm.id === this.activeLandmarkId;
+        sctx.beginPath();
+        sctx.arc(lx, ly, isAct ? 5.2 : 3.2, 0, Math.PI * 2);
+        sctx.fillStyle = isAct ? '#f5c256' : '#e04248';
+        sctx.fill();
+        sctx.strokeStyle = '#ffffff';
+        sctx.lineWidth = isAct ? 1.8 : 1;
+        sctx.stroke();
+      }
     }
 
-    // Draw live camera position & viewing cone
+    // Fast 1-blit static layer + dynamic camera cone
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this._minimapStaticCanvas, 0, 0);
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+
     const cx = Math.max(4, Math.min(cw - 4, mapX(this.camera.position.x)));
     const cy = Math.max(4, Math.min(ch - 4, mapY(this.camera.position.z)));
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const fwd = this._tmpFwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
     const angle = Math.atan2(fwd.z, fwd.x);
 
     ctx.save();

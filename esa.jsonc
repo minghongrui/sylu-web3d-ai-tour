@@ -1,0 +1,9 @@
+{
+  "name": "sylu-web3d-ai-tour",
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build",
+  "assets": {
+    "directory": "./dist",
+    "notFoundStrategy": "singlePageApplication"
+  }
+}

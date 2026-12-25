@@ -664,6 +664,7 @@ const apiFieldsEl = document.getElementById('api-config-fields');
 const cfgUrlEl = document.getElementById('cfg-api-url');
 const cfgKeyEl = document.getElementById('cfg-api-key');
 const cfgModelEl = document.getElementById('cfg-api-model');
+const cfgQualityEl = document.getElementById('cfg-quality');
 
 function refreshSettingsUI() {
   const cfg = loadAIConfig();
@@ -678,6 +679,7 @@ function refreshSettingsUI() {
   dot.className = 'status-dot';
   stEl.replaceChildren(dot, cfg.mode === 'api' && cfg.apiKey && cfg.apiUrl
     ? `已配置 ${cfg.model}` : '本地知识库已就绪');
+  if (cfgQualityEl) cfgQualityEl.value = campus.qualityPreset || 'balanced';
   document.getElementById('cfg-show-flora').checked = campus.floraGroup.visible;
   document.getElementById('cfg-shadows').checked = campus.renderer.shadowMap.enabled;
   document.getElementById('cfg-auto-rotate').checked = campus.autoRotate;
@@ -699,6 +701,7 @@ document.getElementById('btn-save-settings').addEventListener('click', () => {
     apiKey: cfgKeyEl.value.trim(),
     model: cfgModelEl.value.trim() || 'deepseek-chat',
   });
+  if (cfgQualityEl) campus.setQualityPreset(cfgQualityEl.value);
   campus.setFloraVisible(document.getElementById('cfg-show-flora').checked);
   campus.setShadowsEnabled(document.getElementById('cfg-shadows').checked);
   campus.setAutoRotate(document.getElementById('cfg-auto-rotate').checked);
