@@ -1,3 +1,4 @@
+import { clearLanding, installSetback } from './r54Setback.js';
 import { clearAxis, installRepairs } from './r53Repairs.js';
 import { limitWalk, clearLakeTree, fixField, installLandmarks, horizon } from './r52Landmarks.js';
 import { installHallGround, clearHallProxies, installTransit, installBoundary, clearDormWalk } from './r46Boundary.js';
@@ -546,9 +547,18 @@ export class CampusScene {
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const alpha = new Uint8Array(32 * 32 * 4);
+    for (let i=0;i<alpha.length/4;i++) {
+      const r=Math.hypot(i%32-15.5,Math.floor(i/32)-15.5)/15.5;
+      alpha[i*4+1]=Math.round(255*Math.max(0,1-r*r)**2);
+    }
+    const mist = new THREE.DataTexture(alpha,32,32,THREE.RGBAFormat);
+    mist.magFilter = THREE.LinearFilter;
+    mist.needsUpdate = true;
     const mat = new THREE.PointsMaterial({
       color: 0xeaf7ff,
-      size: 0.42,
+      size: 0.28,
+      alphaMap: mist,
       transparent: true,
       opacity: 0.78,
       depthWrite: false,
@@ -727,6 +737,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        setback54: loadPatch('./models/setback_r54.glb'),
         repairs53: loadPatch('./models/repairs_r53.glb'),
         landmarks52: loadPatch('./models/landmarks_r52.glb'),
         hallGround: loadPatch('./models/hall_r51.glb'),
@@ -954,6 +965,9 @@ export class CampusScene {
       const update53 = await patchPromises.repairs53;
       if (update53.ok) installRepairs(root, update53.value.scene);
       else console.warn('R53 patch unavailable', update53.error);
+      const update54 = await patchPromises.setback54;
+      if (update54.ok) installSetback(root, update54.value.scene);
+      else console.warn('Hall setback unavailable', update54.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1117,6 +1131,7 @@ export class CampusScene {
     const floraData = await resp.json();
     clearLakeTree(floraData);
     if (this.campusRoot.userData.repairs53) clearAxis(floraData);
+    if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
     if (yifanCourt) moveYifanShrubs(floraData);
