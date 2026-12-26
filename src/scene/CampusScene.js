@@ -1,4 +1,4 @@
-import { installBoundary, clearDormWalk } from './r46Boundary.js';
+import { installTransit, installBoundary, clearDormWalk } from './r46Boundary.js';
 import { installNorthGround } from './r45Ground.js';
 import { installRoute } from './r42Route.js';
 import { installPlaza } from './r41Plaza.js';
@@ -725,6 +725,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        transit: loadPatch('./models/transit_r50.glb'),
         boundary: loadPatch('./models/entry_r49.glb'),
         library: loadPatch('./models/library_r44.glb'),
         route: loadPatch('./models/route_r43.glb'),
@@ -933,6 +934,9 @@ export class CampusScene {
         const boundary = await patchPromises.boundary;
         if (!boundary.ok) throw boundary.error;
         installBoundary(root, boundary.value.scene);
+        const transit = await patchPromises.transit;
+        if (transit.ok) installTransit(root, transit.value.scene);
+        else console.warn("Transit unavailable", transit.error);
       } catch (error) {
         console.warn('Boundary unavailable, retaining original.', error);
       }
