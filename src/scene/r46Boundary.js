@@ -113,3 +113,35 @@ export function clearDormWalk(flora) {
     if (p) { p[0]+=dx; p[1]=0; p[2]-=dy; }
   }
 }
+
+// Apply after R49 and before static batching. Only move the eastern bus row.
+export function installTransit(root, patch) {
+  if (root.userData.transit50 || !root.userData.boundary46) return;
+  const glass = patch.getObjectByName('R50_Glass');
+  if (!glass?.isMesh || !patch.getObjectByName('R50_Stone')?.isMesh) return;
+  glass.material.transparent = true;
+  glass.material.opacity = .29;
+  glass.material.depthWrite = false;
+  glass.material.side = 2;
+  root.updateMatrixWorld(true);
+  const meshes = [];
+  root.traverse(m => { if (m.isMesh) meshes.push(m); });
+  for (const m of meshes) {
+    if (m.name.startsWith('V19_DepotBuses_') || m.name === 'Batch_V18_WindowDarkRecess_0') {
+      editBatch(m, (x,y,h)=> x>1261 && x<1273 && y>342 && y<374 && h<3.1, 0, -6.3);
+    } else if (m.name.startsWith('EG42_SharedBikes')) {
+      m.position.x -= 2.72;
+      m.position.z += 19;
+      m.updateMatrix();
+    } else if (m.name === 'R46_White') {
+      editBatch(m, (x,y)=> x>1272.7 && x<1275 && y>263 && y<272, -19, -2.72);
+    } else if (m.name === 'Batch_SYLU_MARK_MatV3_RoadPaintWhite_0') {
+      editBatch(m, (x,y)=> x>1276 && x<1281.8 && y>247 && y<259);
+      editBatch(m, (x,y)=>Math.abs(x-1275.6)<.03 && y>328 && y<336, 0, -1.75);
+    } else if (m.name === 'Batch_SYLU_MARK_V27_YellowLine_0') {
+      editBatch(m, (x,y)=>x>1292 && x<1293 && Math.abs(y-342)<.03, 4.5);
+    }
+  }
+  root.add(patch);
+  root.userData.transit50 = true;
+}
