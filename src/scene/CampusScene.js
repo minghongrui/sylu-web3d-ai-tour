@@ -1,3 +1,4 @@
+import { installNorthGround } from './r45Ground.js';
 import { installRoute } from './r42Route.js';
 import { installPlaza } from './r41Plaza.js';
 import { installPerimeter } from './r40Perimeter.js';
@@ -925,6 +926,7 @@ export class CampusScene {
         console.warn('Library entrance unavailable, retaining original.', library.error);
       }
 
+      installNorthGround(root);
       let meshCount = 0;
       const asphalt = roadSurface();
 
