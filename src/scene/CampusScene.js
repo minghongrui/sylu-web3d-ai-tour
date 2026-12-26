@@ -1,3 +1,4 @@
+import { localPins, lawnFinish, clearRoadTrees, installR55 } from './r55Repairs.js';
 import { clearLanding, installSetback } from './r54Setback.js';
 import { clearAxis, installRepairs } from './r53Repairs.js';
 import { limitWalk, clearLakeTree, fixField, installLandmarks, horizon } from './r52Landmarks.js';
@@ -689,13 +690,23 @@ export class CampusScene {
 
   _build3DPins() {
     this.pinsEl.innerHTML = '';
-    for (const lm of LANDMARKS) {
+    for (const lm of [...LANDMARKS,...localPins]) {
       const el = document.createElement('button');
       el.className = 'scene-pin';
       el.dataset.id = lm.id;
       el.innerHTML = `<span class="pin-num">${lm.order}</span><span class="pin-label">${lm.shortName}</span>`;
+      if(lm.local){
+        el.textContent=lm.shortName;
+        el.style.padding='5px 10px';
+        el.setAttribute('aria-label','查看'+lm.shortName);
+      }
       el.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (lm.local) {
+          if (this.navMode !== 'orbit') this.setNavMode('orbit');
+          this.flyToWorldPoint(lm.anchor[0],lm.anchor[2]);
+          return;
+        }
         this.focusLandmark(lm.id);
       });
       this.pinsEl.appendChild(el);
@@ -737,6 +748,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        fix55: loadPatch('./models/repair_r55.glb'),
         setback54: loadPatch('./models/setback_r54.glb'),
         repairs53: loadPatch('./models/repairs_r53.glb'),
         landmarks52: loadPatch('./models/landmarks_r52.glb'),
@@ -968,6 +980,9 @@ export class CampusScene {
       const update54 = await patchPromises.setback54;
       if (update54.ok) installSetback(root, update54.value.scene);
       else console.warn('Hall setback unavailable', update54.error);
+      const update55 = await patchPromises.fix55;
+      if (update55.ok) installR55(root,update55.value.scene);
+      else console.warn('R55 unavailable',update55.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -992,6 +1007,7 @@ export class CampusScene {
             this.windowMaterials.set(m, { base: m.emissive.clone(), glow: new THREE.Color(10, 5.8, 1.6) });
           }
           if (ml === 'r19_gilt') m.color.setRGB(.95, .53, .06);
+          lawnFinish(m);
           if (ml === 'sylu_master_grass_v3') {
             isMasterGrassBase = true;
           }
@@ -1131,6 +1147,7 @@ export class CampusScene {
     const floraData = await resp.json();
     clearLakeTree(floraData);
     if (this.campusRoot.userData.repairs53) clearAxis(floraData);
+    if (this.campusRoot.userData.r55) clearRoadTrees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
@@ -1776,7 +1793,8 @@ export class CampusScene {
     const camDistToTarget = this.camera.position.distanceTo(this.controls.target);
     const pedestrian = this.navMode === 'fpv' || this.camera.position.y < 12;
     const isCloseZoom = pedestrian || camDistToTarget < 145;
-    const maxPins = pedestrian ? 2 : (isCloseZoom ? 4 : 10);
+    const shallow = this.camera.position.y / Math.max(camDistToTarget,1) < .31;
+    const maxPins = pedestrian ? 2 : (isCloseZoom || shallow ? 4 : 9);
     const proj = this._tmpProj;
 
     const candidates = [];
@@ -1784,7 +1802,8 @@ export class CampusScene {
       const { el, vec } = pin;
       const distToCam = this.camera.position.distanceTo(vec);
       const isAct = id === this.activeLandmarkId;
-      if (isCloseZoom && !isAct && distToCam > (pedestrian ? 95 : 165)) {
+      const distantLocal = pin.lm.local && (camDistToTarget>710 || vec.distanceTo(this.controls.target)>230 || pedestrian);
+      if (distantLocal || (isCloseZoom && !isAct && distToCam > (pedestrian ? 70 : 165))) {
         if (pin.lastVis !== 'hidden') {
           el.style.visibility = 'hidden';
           el.style.pointerEvents = 'none';
@@ -1947,7 +1966,9 @@ export class CampusScene {
 
     const coordEl = document.getElementById('coord-readout');
     if (coordEl) {
-      coordEl.textContent = `E:${Math.round(this.camera.position.x)}m N:${Math.round(-this.camera.position.z)}m`;
+      const point=this.navMode==='orbit'?this.controls.target:this.camera.position;
+      coordEl.textContent = `E:${Math.round(point.x)}m N:${Math.round(-point.z)}m`;
+      coordEl.title = this.navMode==='orbit'?'画面中心坐标':'相机坐标';
     }
   }
 }

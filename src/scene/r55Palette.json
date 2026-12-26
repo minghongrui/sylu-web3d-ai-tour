@@ -1,0 +1,112 @@
+{
+  "B30_TrimRosePink": [
+    0.52,
+    0.344,
+    0.279
+  ],
+  "B30_WallCreamWhite": [
+    0.73,
+    0.605,
+    0.48
+  ],
+  "B30_CanopyTerracotta": [
+    0.37,
+    0.063,
+    0.042
+  ],
+  "B30_RoofSlopeTan": [
+    0.147,
+    0.146,
+    0.151
+  ],
+  "B30_RoofBitumen": [
+    0.14,
+    0.143,
+    0.15
+  ],
+  "R53_DormRoof": [
+    0.143,
+    0.147,
+    0.154
+  ],
+  "MatZ5_YRoof": [
+    0.42,
+    0.428,
+    0.41
+  ],
+  "MatV10_YDormPenthouseRoof": [
+    0.42,
+    0.428,
+    0.41
+  ],
+  "B28_WeatheredRoof": [
+    0.29,
+    0.286,
+    0.282
+  ],
+  "B27_WeatheredRoof": [
+    0.26,
+    0.258,
+    0.254
+  ],
+  "B28_WallLightBeigeGray": [
+    0.56,
+    0.525,
+    0.483
+  ],
+  "YF_PortalBeamDarkGray": [
+    0.285,
+    0.264,
+    0.233
+  ],
+  "B25_ConcreteStand": [
+    0.433,
+    0.427,
+    0.417
+  ],
+  "B13_PlazaGrayBand": [
+    0.28,
+    0.28,
+    0.27
+  ],
+  "R42_Dining": [
+    0.61,
+    0.532,
+    0.43
+  ],
+  "R42_Band": [
+    0.394,
+    0.226,
+    0.17
+  ],
+  "R17_Limestone": [
+    0.57,
+    0.457,
+    0.375
+  ],
+  "B10_WarmGraySplitBrick": [
+    0.235,
+    0.156,
+    0.131
+  ],
+  "ZXT_StepGranite": [
+    0.483,
+    0.429,
+    0.366
+  ],
+  "R24_TowerGlass": [
+    0.15,
+    0.27,
+    0.303
+  ],
+  "R22_Zinc": [
+    0.46,
+    0.444,
+    0.405
+  ],
+  "ZXT_DryHungGranite": [
+    0.588,
+    0.536,
+    0.462
+  ]
+}
