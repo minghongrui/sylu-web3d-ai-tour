@@ -145,3 +145,35 @@ export function installTransit(root, patch) {
   root.add(patch);
   root.userData.transit50 = true;
 }
+
+// The stone batch also holds the circular plaza and both entrance aprons.
+// Match only the four corners of the 32 × 22 m service slab, in its local axes.
+export function installHallGround(root, patch) {
+  if (root.userData.hall51) return;
+  const stone = root.getObjectByName('Batch_R15_CircPlaza_Stone_0');
+  if (!stone?.isMesh || !patch.getObjectByName('R51_Granite')?.isMesh ||
+      !patch.getObjectByName('R51_Hedges')?.isMesh) return;
+  root.updateMatrixWorld(true);
+  editBatch(stone, (x,y,h) => {
+    const u = (x+436-y+228)*Math.SQRT1_2;
+    const v = (x+436+y-228)*Math.SQRT1_2;
+    return h>-.04 && h<.13 && Math.abs(Math.abs(u)-16)<.05 && Math.abs(Math.abs(v)-11)<.05;
+  });
+  root.add(patch);
+  root.userData.hall51 = true;
+}
+
+// The actual curved Blender hedges replace five bounding-box proxies, and the
+// three trees planted on the northwest sidewalk move east onto the park lawn.
+export function clearHallProxies(flora) {
+  if (flora.hedge) {
+    flora.hedge = flora.hedge.filter(([x,,z,r]) => !(
+      (Math.abs(x+369.98)<.02 && Math.abs(z+212.63)<.02 && Math.abs(r-10.52)<.02) ||
+      (Math.abs(Math.abs(x+382)-7.78)<.02 && Math.abs(Math.abs(z+229)-7.78)<.02 && Math.abs(r-6.38)<.02)
+    ));
+  }
+  for (const [species, y] of [['maple', 241.29], ['elm', 243.82], ['maple', 254.19]]) {
+    const p = flora[species]?.find(([a,,c]) => Math.abs(a+431.48)<.04 && Math.abs(c+y)<.04);
+    if (p) { p[0] += 4.1; p[1] = 0; }
+  }
+}

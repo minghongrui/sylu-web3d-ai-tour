@@ -1,4 +1,4 @@
-import { installTransit, installBoundary, clearDormWalk } from './r46Boundary.js';
+import { installHallGround, clearHallProxies, installTransit, installBoundary, clearDormWalk } from './r46Boundary.js';
 import { installNorthGround } from './r45Ground.js';
 import { installRoute } from './r42Route.js';
 import { installPlaza } from './r41Plaza.js';
@@ -725,6 +725,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        hallGround: loadPatch('./models/hall_r51.glb'),
         transit: loadPatch('./models/transit_r50.glb'),
         boundary: loadPatch('./models/entry_r49.glb'),
         library: loadPatch('./models/library_r44.glb'),
@@ -931,6 +932,8 @@ export class CampusScene {
 
       installNorthGround(root);
       try {
+        const hallGround = await patchPromises.hallGround;
+        if (hallGround.ok) installHallGround(root, hallGround.value.scene);
         const boundary = await patchPromises.boundary;
         if (!boundary.ok) throw boundary.error;
         installBoundary(root, boundary.value.scene);
@@ -1100,6 +1103,7 @@ export class CampusScene {
     const resp = await fetch('./data/campus_flora.json?r=40');
     if (!resp.ok) throw new Error('Flora HTTP ' + resp.status);
     const floraData = await resp.json();
+    if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
     if (yifanCourt) moveYifanShrubs(floraData);
     if (this.campusRoot.userData.libraryBeds && floraData.hedge) {
