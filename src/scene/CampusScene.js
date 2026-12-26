@@ -1,3 +1,4 @@
+import { installBoundary } from './r46Boundary.js';
 import { installNorthGround } from './r45Ground.js';
 import { installRoute } from './r42Route.js';
 import { installPlaza } from './r41Plaza.js';
@@ -724,6 +725,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        boundary: loadPatch('./models/entry_r46.glb'),
         library: loadPatch('./models/library_r44.glb'),
         route: loadPatch('./models/route_r43.glb'),
         service: loadPatch('./models/service_r39.glb'),
@@ -927,6 +929,13 @@ export class CampusScene {
       }
 
       installNorthGround(root);
+      try {
+        const boundary = await patchPromises.boundary;
+        if (!boundary.ok) throw boundary.error;
+        installBoundary(root, boundary.value.scene);
+      } catch (error) {
+        console.warn('Boundary unavailable, retaining original.', error);
+      }
       let meshCount = 0;
       const asphalt = roadSurface();
 
