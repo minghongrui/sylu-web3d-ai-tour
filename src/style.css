@@ -452,6 +452,13 @@ button {
 button:focus-visible { outline: 3px solid #4996ea; outline-offset: -2px; }
 button svg, .lucide { width: 18px; height: 18px; stroke-width: 1.85; flex-shrink: 0; }
 #btn-retry { margin-top: 12px; }
+.loading-promo-link {
+  display: inline-block; margin-top: 14px; color: #ffda94;
+  font-size: 13px; font-weight: 600; text-underline-offset: 4px;
+}
+.loading-promo-link:focus-visible, .promo-link:focus-visible {
+  outline: 3px solid #4996ea; outline-offset: 3px;
+}
 #canvas-root canvas { touch-action: none; }
 .top-bar, .side-panel, .landmark-card, .minimap-box, .edge-reopen, .tour-hud, .fpv-hud, .vr-exit-hud {
   position: fixed; z-index: 25; border-radius: 16px;
@@ -477,6 +484,7 @@ button svg, .lucide { width: 18px; height: 18px; stroke-width: 1.85; flex-shrink
 .pill-btn.active { background: var(--red); color: white; }
 .icon-pill.active { color: #ffd88c; background: #ffffff1f; }
 .utilities { gap: 5px; }
+.promo-link { display: grid; place-items: center; flex-shrink: 0; text-decoration: none; }
 #btn-quiz { background: #ffcb731a; color: #ffda94; margin-right: 4px; }
 #btn-quiz:hover { background: #ffcb733d; }
 #checkin-badge { font-variant-numeric: tabular-nums; }

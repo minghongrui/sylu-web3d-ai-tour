@@ -3,7 +3,7 @@ import './style.css';
 import {
   createIcons, createElement, Map as MapIcon, Footprints, Route, Glasses, Sun, Sunset, Moon,
   Award, MapPin, Settings, Flag, PanelLeftClose, List, ChevronLeft, ChevronRight, ChevronUp,
-  ChevronDown, X, SkipBack, SkipForward, Pause, Play, Sparkles, VolumeX, Volume2, Send,
+  ChevronDown, X, SkipBack, SkipForward, Pause, Play, Sparkles, VolumeX, Volume2, Send, Film,
 } from 'lucide';
 
 import { LANDMARKS, MINIMAP_BOUNDS } from './data/landmarks.js';
@@ -14,7 +14,7 @@ import { askAgent, loadAIConfig, saveAIConfig } from './ai/agentEngine.js';
 createIcons({ icons: {
   Map: MapIcon, Footprints, Route, Glasses, Sun, Sunset, Moon, Award, MapPin, Settings, Flag,
   PanelLeftClose, List, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, X, SkipBack,
-  SkipForward, Pause, Sparkles, VolumeX, Send,
+  SkipForward, Pause, Sparkles, VolumeX, Send, Film,
 } });
 
 // ---------------------------------------------------------------------------
