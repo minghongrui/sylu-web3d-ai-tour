@@ -32,7 +32,7 @@ test('R46 removes misplaced east gate without touching other gates in the same m
   assert.equal(patch.parent,root);
 });
 
-test('east shelter, sign and shared bikes stay behind the 1276 m curb', () => {
+test('remove only the obsolete east shelter and keep bikes behind the curb', () => {
   const root = new Group(), patch = new Group();
   for (const k of ['Limestone','Iron','Steel','Window','Infill']) add(patch,'R46_'+k);
   add(root,'Batch_SYLU_Asphalt_World_0');
@@ -49,9 +49,7 @@ test('east shelter, sign and shared bikes stay behind the 1276 m curb', () => {
   installBoundary(root,patch);
   assert.equal(bikes.position.x,1273.9);
   assert.equal(bikes.position.z,-267);
-  for (const m of shelter) {
-    assert.ok(m.geometry.boundingBox.max.x + m.position.x < 1276);
-    assert.ok(m.geometry.boundingBox.min.x + m.position.x > 1272.6);
-  }
+  for (const m of shelter) assert.equal(m.parent,null);
+  assert.equal(other.parent,root);
   assert.equal(other.geometry.attributes.position.getX(0),.5);
 });
