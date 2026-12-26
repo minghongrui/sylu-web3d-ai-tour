@@ -53,7 +53,12 @@ export function installBoundary(root, patch) {
   root.traverse(o => { if (o.isMesh) meshes.push(o); });
   for (const m of meshes) {
     const mat = m.material.name || '';
-    if (m.name === 'B25_SoccerTurf') {
+    if (m.name === 'R11W2_B31_PlazaIslandLawn') {
+      m.removeFromParent();
+    } else if (m.name === 'Batch_Z3_TreePitDarkSoil_0') {
+      editBatch(m, (x,y) => Math.hypot(x-1238,y-240)<4.1 ||
+        (x>1215 && x<1223 && y>225 && y<245));
+    } else if (m.name === 'B25_SoccerTurf') {
       m.removeFromParent();
     } else if (m.name === 'B26_FootballTurfPad') {
       // Restore Blender grade; the old web offset buried all six sets of lines.
@@ -81,7 +86,11 @@ export function installBoundary(root, patch) {
       editBatch(m, (x,y) => Math.abs(x-1281.9) < .13 &&
         (Math.abs(y-260) < .01 || Math.abs(y-280) < .01), -17);
     } else if (m.name === 'Batch_V18_CurbGranite_0') {
-      editBatch(m, (x,y) => x > 1279.4 && x < 1284 && y > 274.1 && y < 280.2);
+      editBatch(m, (x,y) => (x > 1279.4 && x < 1284 && y > 274.1 && y < 280.2) ||
+        (x>1210 && x<1250 && y>215 && y<254 && (
+          Math.hypot(x-1238,y-240)<4.55 || Math.hypot(x-1239,y-236)<8.3 ||
+          (x>1215 && x<1223 && y>225 && y<245) ||
+          (x>1223 && Math.abs(Math.hypot(x-1230,y-235)-17.5)<1.7))));
     } else if (m.name === 'Batch_SYLU_MARK_MatV3_RoadPaintWhite_0') {
       editBatch(m, (x,y) => x > 1274.59 && x < 1274.78 && y > 89 && y < 315);
       editBatch(m, (x,y) => x > 1278.8 && x < 1279 && y > 264 && y < 276, -17, 2.8);
@@ -90,4 +99,17 @@ export function installBoundary(root, patch) {
   }
   root.add(patch);
   root.userData.boundary46 = true;
+}
+
+export function clearDormWalk(flora) {
+  // Match individual R48 trees, preserving neighbouring rows and rotations.
+  for (const [species,x,y,dx,dy] of [
+    ['pine',1218.93,230.11,0,4.4], ['elm',1221.63,228.8,0,5.9],
+    ['pine',1272.28,222.95,-16,14], ['elm',1238.91,235.74,0,0],
+    ['elm',1235.66,239.06,0,0], ['elm',1218.78,239.6,0,0],
+    ['poplar',1242.32,234.19,0,0],
+  ]) {
+    const p=flora[species]?.find(([a,,c])=>Math.abs(a-x)<.02 && Math.abs(c+y)<.02);
+    if (p) { p[0]+=dx; p[1]=0; p[2]-=dy; }
+  }
 }

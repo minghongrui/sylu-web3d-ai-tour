@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Mesh, MeshBasicMaterial, BoxGeometry } from 'three';
-import { installBoundary } from '../src/scene/r46Boundary.js';
+import { installBoundary, clearDormWalk } from '../src/scene/r46Boundary.js';
 
 function add(root,name,material='') {
   const m = new Mesh(new BoxGeometry(),new MeshBasicMaterial());
@@ -52,4 +52,17 @@ test('remove only the obsolete east shelter and keep bikes behind the curb', () 
   for (const m of shelter) assert.equal(m.parent,null);
   assert.equal(other.parent,root);
   assert.equal(other.geometry.attributes.position.getX(0),.5);
+});
+
+test('R49 courtyard clears the walk and gate without displacing other trees', () => {
+  const flora = {pine:[[1218.93,.18,-230.11],[1272.28,.08,-222.95]],elm:[[1221.63,0,-228.8],[1200,0,-226]]};
+  clearDormWalk(flora);
+  const first = structuredClone(flora);
+  clearDormWalk(flora);
+  assert.deepEqual(flora,first);
+  for(const [x,h,z] of [...flora.pine,flora.elm[0]]) {
+    assert.ok(-z>231 && x<1258);
+    assert.equal(h,0);
+  }
+  assert.deepEqual(flora.elm[1],[1200,0,-226]);
 });
