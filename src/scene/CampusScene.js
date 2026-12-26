@@ -723,6 +723,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        library: loadPatch('./models/library_r44.glb'),
         route: loadPatch('./models/route_r43.glb'),
         service: loadPatch('./models/service_r39.glb'),
       };
@@ -912,6 +913,18 @@ export class CampusScene {
         console.warn('Student service center unavailable.', error);
       }
 
+      // Replace only the north stair and display. Other portals share frame materials.
+      const library = await patchPromises.library;
+      if (library.ok && library.value.scene.getObjectByName('R44_Lettering')) {
+        for (const name of ['V20_LibNorth_GrandStairs', 'V20_LibNorth_RedLEDMarquee', 'R11W2_LibNorth_LEDText_Mesh']) {
+          root.getObjectByName(name)?.removeFromParent();
+        }
+        root.add(library.value.scene);
+        root.userData.libraryBeds = true;
+      } else {
+        console.warn('Library entrance unavailable, retaining original.', library.error);
+      }
+
       let meshCount = 0;
       const asphalt = roadSurface();
 
@@ -1073,6 +1086,11 @@ export class CampusScene {
     if (!resp.ok) throw new Error('Flora HTTP ' + resp.status);
     const floraData = await resp.json();
     if (yifanCourt) moveYifanShrubs(floraData);
+    if (this.campusRoot.userData.libraryBeds && floraData.hedge) {
+      // The eight entrance planters replace these same hedge instances.
+      floraData.hedge = floraData.hedge.filter(([x, , z]) =>
+        !(Math.abs(x) > 13 && Math.abs(x) < 26 && z < -63 && z > -68));
+    }
 
     const speciesStyle = {
       elm:         { type: 'deciduous', tex: 'broadleaf', color: 0xd9efcf, colorVar: 0xf4ffe8, trunkH: 0.38 },
