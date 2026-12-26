@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 
 // The old gate shares material batches with the southern entrances. Work
 // entirely in world coordinates and leave triangles from other sites intact.
-function editBatch(mesh, inside, shift = 0, dx = 0) {
+export function editBatch(mesh, inside, shift = 0, dx = 0) {
   const p = mesh.geometry.attributes.position;
   const point = new Vector3(), inverse = mesh.matrixWorld.clone().invert();
   const mask = new Uint8Array(p.count);

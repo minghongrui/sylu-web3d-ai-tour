@@ -1,3 +1,4 @@
+import { limitWalk, clearLakeTree, fixField, installLandmarks, horizon } from './r52Landmarks.js';
 import { installHallGround, clearHallProxies, installTransit, installBoundary, clearDormWalk } from './r46Boundary.js';
 import { installNorthGround } from './r45Ground.js';
 import { installRoute } from './r42Route.js';
@@ -452,7 +453,7 @@ export class CampusScene {
     this.stereoEffect = new StereoEffect(this.renderer);
     this.stereoEffect.setSize(window.innerWidth, window.innerHeight);
 
-    this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.8, 2800);
+    this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.8, 9000);
     this.camera.position.set(...OVERVIEW_CAM.pos);
   }
 
@@ -725,6 +726,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        landmarks52: loadPatch('./models/landmarks_r52.glb'),
         hallGround: loadPatch('./models/hall_r51.glb'),
         transit: loadPatch('./models/transit_r50.glb'),
         boundary: loadPatch('./models/entry_r49.glb'),
@@ -943,6 +945,11 @@ export class CampusScene {
       } catch (error) {
         console.warn('Boundary unavailable, retaining original.', error);
       }
+      fixField(root);
+      const update52 = await patchPromises.landmarks52;
+      if (update52.ok) installLandmarks(root, update52.value.scene);
+      else console.warn('Landmark upgrade unavailable', update52.error);
+      this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
 
@@ -1103,6 +1110,7 @@ export class CampusScene {
     const resp = await fetch('./data/campus_flora.json?r=40');
     if (!resp.ok) throw new Error('Flora HTTP ' + resp.status);
     const floraData = await resp.json();
+    clearLakeTree(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
     if (yifanCourt) moveYifanShrubs(floraData);
@@ -1589,7 +1597,7 @@ export class CampusScene {
         controls.update(dt);
         if (lowView) this.camera.position.y = Math.max(1.45, this.camera.position.y);
         const dist = this.camera.position.distanceTo(this.controls.target);
-        const targetNear = Math.max(0.55, Math.min(5.0, dist * 0.0055));
+        const targetNear = Math.max(0.25, Math.min(1.5, dist * 0.0055));
         if (Math.abs(this.camera.near - targetNear) / this.camera.near > 0.12) {
           this.camera.near = targetNear;
           this.camera.updateProjectionMatrix();
@@ -1700,8 +1708,7 @@ export class CampusScene {
     // Subtle walking bob + stay within campus bounds
     const moving = this.keys.has('KeyW') || this.keys.has('KeyS') || this.keys.has('KeyA') || this.keys.has('KeyD');
     this.camera.position.y = 1.75 + (moving ? Math.sin(this.elapsed * 9.5) * 0.055 : 0);
-    this.camera.position.x = Math.max(-520, Math.min(1150, this.camera.position.x));
-    this.camera.position.z = Math.max(-390, Math.min(390, this.camera.position.z));
+    limitWalk(this.camera.position);
 
     this._tmpVec.set(0, 0, -1).applyQuaternion(this.camera.quaternion).multiplyScalar(20).add(this.camera.position);
     this.controls.target.copy(this._tmpVec);
