@@ -1,3 +1,4 @@
+import { clearAxis, installRepairs } from './r53Repairs.js';
 import { limitWalk, clearLakeTree, fixField, installLandmarks, horizon } from './r52Landmarks.js';
 import { installHallGround, clearHallProxies, installTransit, installBoundary, clearDormWalk } from './r46Boundary.js';
 import { installNorthGround } from './r45Ground.js';
@@ -726,6 +727,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        repairs53: loadPatch('./models/repairs_r53.glb'),
         landmarks52: loadPatch('./models/landmarks_r52.glb'),
         hallGround: loadPatch('./models/hall_r51.glb'),
         transit: loadPatch('./models/transit_r50.glb'),
@@ -949,6 +951,9 @@ export class CampusScene {
       const update52 = await patchPromises.landmarks52;
       if (update52.ok) installLandmarks(root, update52.value.scene);
       else console.warn('Landmark upgrade unavailable', update52.error);
+      const update53 = await patchPromises.repairs53;
+      if (update53.ok) installRepairs(root, update53.value.scene);
+      else console.warn('R53 patch unavailable', update53.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1111,6 +1116,7 @@ export class CampusScene {
     if (!resp.ok) throw new Error('Flora HTTP ' + resp.status);
     const floraData = await resp.json();
     clearLakeTree(floraData);
+    if (this.campusRoot.userData.repairs53) clearAxis(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
     if (yifanCourt) moveYifanShrubs(floraData);
@@ -1753,7 +1759,9 @@ export class CampusScene {
     const safeTop = this._cachedSafeTop;
 
     const camDistToTarget = this.camera.position.distanceTo(this.controls.target);
-    const isCloseZoom = camDistToTarget < 145;
+    const pedestrian = this.navMode === 'fpv' || this.camera.position.y < 12;
+    const isCloseZoom = pedestrian || camDistToTarget < 145;
+    const maxPins = pedestrian ? 2 : (isCloseZoom ? 4 : 10);
     const proj = this._tmpProj;
 
     const candidates = [];
@@ -1761,7 +1769,7 @@ export class CampusScene {
       const { el, vec } = pin;
       const distToCam = this.camera.position.distanceTo(vec);
       const isAct = id === this.activeLandmarkId;
-      if (isCloseZoom && !isAct && distToCam > 165) {
+      if (isCloseZoom && !isAct && distToCam > (pedestrian ? 95 : 165)) {
         if (pin.lastVis !== 'hidden') {
           el.style.visibility = 'hidden';
           el.style.pointerEvents = 'none';
@@ -1792,10 +1800,10 @@ export class CampusScene {
     for (const c of candidates) {
       const pw = c.pin.pw;
       const ph = c.pin.ph;
-      let sy = c.sy;
-      let hiddenByOverlap = false;
+      let sy = c.sy - (pedestrian ? 22 : 12);
+      let hiddenByOverlap = placed.length >= maxPins;
 
-      for (let attempt = 0; attempt < 3; attempt++) {
+      for (let attempt = 0; attempt < 3 && !hiddenByOverlap; attempt++) {
         const box = { left: c.sx - pw * 0.5, right: c.sx + pw * 0.5, top: sy - ph, bottom: sy };
         const hitsBlocker = blockers.some((b) => rectsOverlap(box, b));
         const hitsPin = placed.some((p) => rectsOverlap(box, p));

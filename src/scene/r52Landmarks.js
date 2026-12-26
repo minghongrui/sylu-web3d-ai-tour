@@ -12,7 +12,7 @@ export function clearLakeTree(flora) {
 }
 
 // Work before static batching. All callbacks take Blender world coordinates.
-function reshape(m, fn) {
+export function reshape(m, fn) {
   if (!m?.isMesh) return;
   const inv=m.matrixWorld.clone().invert(), p=new Vector3();
   const g=m.geometry.clone(), pos=g.attributes.position;
