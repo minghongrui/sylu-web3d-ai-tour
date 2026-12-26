@@ -725,7 +725,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
-        boundary: loadPatch('./models/entry_r46.glb'),
+        boundary: loadPatch('./models/entry_r47.glb'),
         library: loadPatch('./models/library_r44.glb'),
         route: loadPatch('./models/route_r43.glb'),
         service: loadPatch('./models/service_r39.glb'),

@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 
 // The old gate shares material batches with the southern entrances. Work
 // entirely in world coordinates and leave triangles from other sites intact.
-function editBatch(mesh, inside, shift = 0) {
+function editBatch(mesh, inside, shift = 0, dx = 0, dz = 0) {
   const p = mesh.geometry.attributes.position;
   const point = new Vector3(), inverse = mesh.matrixWorld.clone().invert();
   const mask = new Uint8Array(p.count);
@@ -14,12 +14,14 @@ function editBatch(mesh, inside, shift = 0) {
     count++;
   }
   if (!count) return;
-  if (!shift && count === p.count) return mesh.removeFromParent();
+  if (!shift && !dx && !dz && count === p.count) return mesh.removeFromParent();
   const g = mesh.geometry.clone();
-  if (shift) {
+  if (shift || dx || dz) {
     for (let i = 0; i < p.count; i++) {
       if (!mask[i]) continue;
       point.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+      point.x += dx;
+      point.y += dz;
       point.z -= shift;
       point.applyMatrix4(inverse);
       g.attributes.position.setXYZ(i, point.x, point.y, point.z);
@@ -59,8 +61,12 @@ export function installBoundary(root, patch) {
       m.position.y = .047;
       m.updateMatrix();
     } else if (m.name.startsWith('EG42_SharedBikes')) {
+      m.position.x -= 5.6;
       m.position.z -= 15;
       m.updateMatrix();
+    } else if (['V15_BusStopBlue','V15_SignWhiteGlow','V15_WoodPicnic','V15_DarkSteel'].includes(mat)) {
+      // Only the east shelter within these shared material batches.
+      editBatch(m, (x,y,h) => x > 1279.4 && x < 1281.4 && y > 239 && y < 245 && h < 3, 0, -6.37, .036);
     } else if (m.name.startsWith('EG_') || ['V25_EastPerimeterWallCaps',
       'V22_Phase2_NorthPrecastWall','V24_NEApt_CreamNorthWall'].includes(m.name)) {
       m.removeFromParent();
@@ -78,7 +84,9 @@ export function installBoundary(root, patch) {
     } else if (m.name === 'Batch_V18_CurbGranite_0') {
       editBatch(m, (x,y) => x > 1279.4 && x < 1284 && y > 274.1 && y < 280.2);
     } else if (m.name === 'Batch_SYLU_MARK_MatV3_RoadPaintWhite_0') {
-      editBatch(m, (x,y) => x > 1276 && x < 1279 && y > 264 && y < 276, -17);
+      editBatch(m, (x,y) => x > 1274.59 && x < 1274.78 && y > 89 && y < 315);
+      editBatch(m, (x,y) => x > 1278.8 && x < 1279 && y > 264 && y < 276, -17, 2.8);
+      editBatch(m, (x,y) => x > 1276 && x < 1276.2 && y > 264 && y < 276, -17);
     }
   }
   root.add(patch);
