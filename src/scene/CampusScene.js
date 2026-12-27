@@ -1,3 +1,4 @@
+import { installR57, r57SurfaceFinish, clearR57Trees } from './r57Repairs.js';
 import { installR56, b15Finish, clearR56Trees } from './r56Repairs.js';
 import { localPins, lawnFinish, clearRoadTrees, installR55 } from './r55Repairs.js';
 import { clearLanding, installSetback } from './r54Setback.js';
@@ -134,9 +135,9 @@ function createSkyTexture(mode) {
   return tex;
 }
 
-// Procedural crisp botanical leaf-cluster alpha texture for realistic WebGL foliage crowns
+// Procedural crisp botanical leaf-cluster alpha texture for realistic WebGL foliage crowns (R57 512px)
 function createLeafClusterTexture(kind = 'broadleaf') {
-  const size = 256;
+  const size = 512;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -151,8 +152,8 @@ function createLeafClusterTexture(kind = 'broadleaf') {
   };
   const pal = palettes[kind] || palettes.broadleaf;
 
-  // Draw crisp layered botanical leaves radiating from twigs with organic gaps
-  const leafCount = kind === 'conifer' ? 160 : 130;
+  // Draw crisp layered botanical pointed leaves radiating from twigs with realistic fine gaps
+  const leafCount = kind === 'conifer' ? 300 : 240;
   let seed = kind.charCodeAt(0) * 97 + 13;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -160,37 +161,49 @@ function createLeafClusterTexture(kind = 'broadleaf') {
   };
 
   // Subtle dark central twigs
-  ctx.strokeStyle = 'rgba(54, 40, 28, 0.55)';
-  ctx.lineWidth = 3;
-  for (let b = 0; b < 5; b++) {
-    const a = (b / 5) * Math.PI * 2 + rand() * 0.5;
+  ctx.strokeStyle = 'rgba(54, 40, 28, 0.58)';
+  ctx.lineWidth = 4;
+  for (let b = 0; b < 7; b++) {
+    const a = (b / 7) * Math.PI * 2 + rand() * 0.5;
     ctx.beginPath();
-    ctx.moveTo(128, 128);
-    ctx.lineTo(128 + Math.cos(a) * 72, 128 + Math.sin(a) * 72);
+    ctx.moveTo(256, 256);
+    ctx.lineTo(256 + Math.cos(a) * 150, 256 + Math.sin(a) * 150);
     ctx.stroke();
   }
 
   for (let i = 0; i < leafCount; i++) {
     const ang = rand() * Math.PI * 2;
-    const dist = Math.pow(rand(), 0.62) * 96;
-    const x = 128 + Math.cos(ang) * dist;
-    const y = 128 + Math.sin(ang) * dist;
+    const dist = Math.pow(rand(), 0.62) * 194;
+    const x = 256 + Math.cos(ang) * dist;
+    const y = 256 + Math.sin(ang) * dist;
     const rot = ang + (rand() - 0.5) * 1.4;
-    // Outer/upper leaves slightly brighter for natural sun-dappled depth
-    const shadeIdx = Math.min(pal.length - 1, Math.floor((dist / 100) * 2.5 + rand() * 2.8));
+    const shadeIdx = Math.min(pal.length - 1, Math.floor((dist / 200) * 2.5 + rand() * 2.8));
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rot);
     ctx.fillStyle = pal[shadeIdx];
     ctx.beginPath();
     if (kind === 'conifer') {
-      ctx.ellipse(0, 0, 14 + rand() * 8, 3.6 + rand() * 2, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 22 + rand() * 14, 5.0 + rand() * 3, 0, 0, Math.PI * 2);
     } else if (kind === 'willow') {
-      ctx.ellipse(0, 0, 15 + rand() * 7, 4.5 + rand() * 2.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 26 + rand() * 12, 6.5 + rand() * 3, 0, 0, Math.PI * 2);
     } else {
-      ctx.ellipse(0, 0, 13 + rand() * 8, 7.5 + rand() * 4.5, 0, 0, Math.PI * 2);
+      const rx = 20 + rand() * 14;
+      const ry = 10 + rand() * 6;
+      ctx.moveTo(-rx, 0);
+      ctx.quadraticCurveTo(0, -ry * 1.25, rx, 0);
+      ctx.quadraticCurveTo(0, ry * 1.25, -rx, 0);
+      ctx.closePath();
     }
     ctx.fill();
+    if (kind !== 'conifer') {
+      ctx.strokeStyle = 'rgba(215, 240, 170, 0.24)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-14, 0);
+      ctx.lineTo(14, 0);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -523,8 +536,8 @@ export class CampusScene {
   }
 
   _initFountain() {
-    // Live multi-ring animated fountain at Admin Building Plaza (-382, 0.9, -229)
-    const count = 900;
+    // Live multi-ring animated fountain at Admin Building Plaza (-382, 0.9, -229) (R57 dense mist upgrade)
+    const count = 2200;
     const positions = new Float32Array(count * 3);
     const vel = new Float32Array(count * 3);
     const phases = new Float32Array(count);
@@ -532,10 +545,10 @@ export class CampusScene {
 
     for (let i = 0; i < count; i++) {
       const ring = i % 3;
-      const angle = (i / count) * Math.PI * 2 * 13;
-      const r0 = ring === 0 ? 0.3 : ring === 1 ? 2.4 : 4.6;
-      const speedY = ring === 0 ? 9.4 : ring === 1 ? 6.8 : 4.8;
-      const outV = ring === 0 ? 0.7 : ring === 1 ? 1.45 : 1.7;
+      const angle = (i / count) * Math.PI * 2 * 23;
+      const r0 = ring === 0 ? 0.35 : ring === 1 ? 2.4 : 4.6;
+      const speedY = ring === 0 ? 9.6 : ring === 1 ? 7.0 : 5.0;
+      const outV = ring === 0 ? 0.72 : ring === 1 ? 1.5 : 1.75;
 
       positions[i * 3] = center.x + Math.cos(angle) * r0;
       positions[i * 3 + 1] = center.y;
@@ -549,20 +562,23 @@ export class CampusScene {
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const alpha = new Uint8Array(32 * 32 * 4);
-    for (let i=0;i<alpha.length/4;i++) {
-      const r=Math.hypot(i%32-15.5,Math.floor(i/32)-15.5)/15.5;
-      alpha[i*4+1]=Math.round(255*Math.max(0,1-r*r)**2);
+    const alpha = new Uint8Array(64 * 64 * 4);
+    for (let i = 0; i < alpha.length / 4; i++) {
+      const r = Math.hypot((i % 64) - 31.5, Math.floor(i / 64) - 31.5) / 31.5;
+      const v = Math.round(255 * Math.max(0, 1 - r * r) ** 2.2);
+      alpha[i * 4] = alpha[i * 4 + 1] = alpha[i * 4 + 2] = 255;
+      alpha[i * 4 + 3] = v;
     }
-    const mist = new THREE.DataTexture(alpha,32,32,THREE.RGBAFormat);
+    const mist = new THREE.DataTexture(alpha, 64, 64, THREE.RGBAFormat);
     mist.magFilter = THREE.LinearFilter;
     mist.needsUpdate = true;
     const mat = new THREE.PointsMaterial({
-      color: 0xeaf7ff,
-      size: 0.28,
+      color: 0xf0f9ff,
+      size: 0.46,
+      sizeAttenuation: true,
       alphaMap: mist,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.72,
       depthWrite: false,
     });
     const pts = new THREE.Points(geo, mat);
@@ -749,6 +765,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        fix57: loadPatch('./models/repair_r57.glb'),
         fix56: loadPatch('./models/repair_r56.glb'),
         fix55: loadPatch('./models/repair_r55.glb'),
         setback54: loadPatch('./models/setback_r54.glb'),
@@ -988,6 +1005,9 @@ export class CampusScene {
       const update56 = await patchPromises.fix56;
       if (update56.ok) installR56(root, update56.value.scene);
       else console.warn('R56 unavailable', update56.error);
+      const update57 = await patchPromises.fix57;
+      if (update57.ok) installR57(root, update57.value.scene);
+      else console.warn('R57 unavailable', update57.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1014,6 +1034,7 @@ export class CampusScene {
           if (ml === 'r19_gilt') m.color.setRGB(.95, .53, .06);
           lawnFinish(m);
           b15Finish(m);
+          r57SurfaceFinish(m);
           if (ml === 'sylu_master_grass_v3') {
             isMasterGrassBase = true;
           }
@@ -1156,6 +1177,7 @@ export class CampusScene {
     if (this.campusRoot.userData.repairs53) clearAxis(floraData);
     if (this.campusRoot.userData.r55) clearRoadTrees(floraData);
     if (this.campusRoot.userData.r56) clearR56Trees(floraData);
+    if (this.campusRoot.userData.r57) clearR57Trees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
