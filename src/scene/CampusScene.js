@@ -1,3 +1,4 @@
+import { installR56, b15Finish, clearR56Trees } from './r56Repairs.js';
 import { localPins, lawnFinish, clearRoadTrees, installR55 } from './r55Repairs.js';
 import { clearLanding, installSetback } from './r54Setback.js';
 import { clearAxis, installRepairs } from './r53Repairs.js';
@@ -489,7 +490,7 @@ export class CampusScene {
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
     this.sunLight.shadow.bias = -0.00045;
-    this.sunLight.shadow.normalBias = 0.04;
+    this.sunLight.shadow.normalBias = 0.18;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -748,6 +749,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        fix56: loadPatch('./models/repair_r56.glb'),
         fix55: loadPatch('./models/repair_r55.glb'),
         setback54: loadPatch('./models/setback_r54.glb'),
         repairs53: loadPatch('./models/repairs_r53.glb'),
@@ -983,6 +985,9 @@ export class CampusScene {
       const update55 = await patchPromises.fix55;
       if (update55.ok) installR55(root,update55.value.scene);
       else console.warn('R55 unavailable',update55.error);
+      const update56 = await patchPromises.fix56;
+      if (update56.ok) installR56(root, update56.value.scene);
+      else console.warn('R56 unavailable', update56.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1008,6 +1013,7 @@ export class CampusScene {
           }
           if (ml === 'r19_gilt') m.color.setRGB(.95, .53, .06);
           lawnFinish(m);
+          b15Finish(m);
           if (ml === 'sylu_master_grass_v3') {
             isMasterGrassBase = true;
           }
@@ -1101,8 +1107,9 @@ export class CampusScene {
           const isHugeGround = sz.x > 1600 || sz.z > 1600;
           const isTinyProp = sz.x < 1.2 && sz.y < 1.2 && sz.z < 1.2;
           const isFarSkyline = Math.hypot(ctr.x - 100, ctr.z) > 760;
-          child.receiveShadow = true;
-          child.castShadow = !isHugeGround && !isTinyProp && !isFarSkyline && !isGlass;
+          const isYifanFascia = child.name === 'R22Web_R22_Zinc' || child.name === 'Portal_FrontStoneBeam';
+          child.receiveShadow = !isYifanFascia;
+          child.castShadow = !isHugeGround && !isTinyProp && !isFarSkyline && !isGlass && !isYifanFascia;
         }
       });
 
@@ -1148,6 +1155,7 @@ export class CampusScene {
     clearLakeTree(floraData);
     if (this.campusRoot.userData.repairs53) clearAxis(floraData);
     if (this.campusRoot.userData.r55) clearRoadTrees(floraData);
+    if (this.campusRoot.userData.r56) clearR56Trees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
