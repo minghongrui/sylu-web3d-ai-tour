@@ -76,16 +76,16 @@ test('r57SurfaceFinish fixes roof checkerboards, split bricks, and extra lawns',
 
 test('clearR57Trees removes floating pergola shrubs & blocking trees and adds ginkgos/median shrubs idempotently', () => {
   const data = {
-    ball_shrub: [[-380, 3.8, -225], [50, 0.8, 50]],
-    poplar: [[-272.84, 10, 54.10], [100, 10, 100]],
-    maple: [[200, 8, 200]],
+    ball_shrub: [[-380, 3.8, -225, 0.8, 1.0, 0], [50, 0.0, 50, 0.8, 1.0, 0]],
+    poplar: [[-272.84, 0, 54.10, 2.2, 10, 0], [100, 0, 100, 2.2, 10, 0]],
+    maple: [[200, 0, 200, 2.0, 8, 0]],
   };
   clearR57Trees(data);
-  const countAfter1 = { shrub: data.ball_shrub.length, maple: data.maple.length };
+  const countAfter1 = { shrub: data.ball_shrub.length, ginkgo: data.ginkgo.length };
   clearR57Trees(data);
   assert.equal(data.ball_shrub.length, countAfter1.shrub);
-  assert.equal(data.maple.length, countAfter1.maple);
-  assert.deepEqual(data.poplar, [[100, 10, 100]]);
-  assert.ok(data.maple.length === 21);
+  assert.equal(data.ginkgo.length, countAfter1.ginkgo);
+  assert.deepEqual(data.poplar, [[100, 0, 100, 2.2, 10, 0]]);
+  assert.ok(data.ginkgo.length === 20);
   assert.ok(data.ball_shrub.length === 12);
 });

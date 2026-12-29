@@ -1,3 +1,4 @@
+import { installR58, r58SurfaceFinish, clearR58Trees } from './r58Repairs.js';
 import { installR57, r57SurfaceFinish, clearR57Trees } from './r57Repairs.js';
 import { installR56, b15Finish, clearR56Trees } from './r56Repairs.js';
 import { localPins, lawnFinish, clearRoadTrees, installR55 } from './r55Repairs.js';
@@ -573,12 +574,12 @@ export class CampusScene {
     mist.magFilter = THREE.LinearFilter;
     mist.needsUpdate = true;
     const mat = new THREE.PointsMaterial({
-      color: 0xf0f9ff,
-      size: 0.46,
+      color: 0xeaf6ff,
+      size: 0.25,
       sizeAttenuation: true,
       alphaMap: mist,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.62,
       depthWrite: false,
     });
     const pts = new THREE.Points(geo, mat);
@@ -765,6 +766,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        fix58: loadPatch('./models/repair_r58.glb'),
         fix57: loadPatch('./models/repair_r57.glb'),
         fix56: loadPatch('./models/repair_r56.glb'),
         fix55: loadPatch('./models/repair_r55.glb'),
@@ -1008,6 +1010,9 @@ export class CampusScene {
       const update57 = await patchPromises.fix57;
       if (update57.ok) installR57(root, update57.value.scene);
       else console.warn('R57 unavailable', update57.error);
+      const update58 = await patchPromises.fix58;
+      if (update58.ok) installR58(root, update58.value.scene);
+      else console.warn('R58 unavailable', update58.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1035,6 +1040,7 @@ export class CampusScene {
           lawnFinish(m);
           b15Finish(m);
           r57SurfaceFinish(m);
+          r58SurfaceFinish(m);
           if (ml === 'sylu_master_grass_v3') {
             isMasterGrassBase = true;
           }
@@ -1106,16 +1112,17 @@ export class CampusScene {
           if (!this.waterNormalMap) {
             this.waterNormalMap = createWaterNormalMap();
           }
+          const isFountainWater = /fountain/i.test(child.name) || mats.some((m) => m && /fountain/i.test(m.name || ''));
           const waterMat = new THREE.MeshStandardMaterial({
-            color: new THREE.Color('#2a6c70'),
-            roughness: 0.09,
-            metalness: 0.28,
+            color: new THREE.Color(isFountainWater ? '#164648' : '#2a6c70'),
+            roughness: isFountainWater ? 0.14 : 0.09,
+            metalness: isFountainWater ? 0.12 : 0.28,
             normalMap: this.waterNormalMap,
             normalScale: new THREE.Vector2(0.42, 0.42),
-            envMapIntensity: 1.9,
+            envMapIntensity: isFountainWater ? 0.45 : 1.9,
             side: THREE.DoubleSide,
             transparent: true,
-            opacity: 0.90,
+            opacity: isFountainWater ? 0.68 : 0.90,
           });
           child.material = waterMat;
           child.receiveShadow = true;
@@ -1178,6 +1185,7 @@ export class CampusScene {
     if (this.campusRoot.userData.r55) clearRoadTrees(floraData);
     if (this.campusRoot.userData.r56) clearR56Trees(floraData);
     if (this.campusRoot.userData.r57) clearR57Trees(floraData);
+    if (this.campusRoot.userData.r58) clearR58Trees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
@@ -1190,6 +1198,7 @@ export class CampusScene {
 
     const speciesStyle = {
       elm:         { type: 'deciduous', tex: 'broadleaf', color: 0xd9efcf, colorVar: 0xf4ffe8, trunkH: 0.38 },
+      ginkgo:      { type: 'deciduous', tex: 'broadleaf', color: 0xdff5b8, colorVar: 0xf9f0a6, trunkH: 0.42 },
       poplar:      { type: 'poplar',    tex: 'broadleaf', color: 0xe3f4d4, colorVar: 0xf8ffeb, trunkH: 0.40 },
       maple:       { type: 'deciduous', tex: 'broadleaf', color: 0xeaf4cc, colorVar: 0xfff3c8, trunkH: 0.36 },
       willow:      { type: 'deciduous', tex: 'willow',    color: 0xe4f5cf, colorVar: 0xf7ffdf, trunkH: 0.30 },

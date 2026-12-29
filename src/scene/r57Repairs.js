@@ -50,21 +50,21 @@ const R57_CLEARED_TREES_XZ = [
   [-118.06, -90.39], [-246.07, -213.7], [-247.9, -211.24], [-242.79, -192.87],
 ];
 
-// New Weapon Plaza ginkgo grid trees (#47 Z03-006, 20 young ginkgos flanking the 6.8m central axis)
+// New Weapon Plaza ginkgo grid trees (#47 Z03-006, 20 young ginkgos flanking the 6.8m central axis, 6-tuple [x,y,z,r,h,rot])
 const WP_GINKGO_ADD = [
-  [-184, 8.8, 152], [-184, 9.2, 162], [-184, 8.5, 172], [-184, 9.0, 182],
-  [-198, 9.1, 156], [-198, 8.6, 166], [-198, 9.4, 176], [-198, 8.8, 198],
-  [-158, 8.5, 148], [-158, 9.0, 156], [-158, 8.8, 202], [-150, 9.2, 152],
-  [-176, 8.7, 152], [-176, 9.1, 162], [-176, 8.6, 172], [-176, 8.9, 204],
-  [-208, 9.0, 188], [-208, 8.4, 198], [-190, 9.3, 204], [-166, 8.6, 206],
+  [-184, 0, 152, 2.2, 8.8, 0.2], [-184, 0, 162, 2.3, 9.2, 1.1], [-184, 0, 172, 2.1, 8.5, 2.3], [-184, 0, 182, 2.2, 9.0, 0.7],
+  [-198, 0, 156, 2.3, 9.1, 1.9], [-198, 0, 166, 2.1, 8.6, 3.1], [-198, 0, 176, 2.4, 9.4, 0.4], [-198, 0, 198, 2.2, 8.8, 2.8],
+  [-158, 0, 148, 2.1, 8.5, 1.5], [-158, 0, 156, 2.2, 9.0, 2.7], [-158, 0, 202, 2.2, 8.8, 0.9], [-150, 0, 152, 2.3, 9.2, 3.5],
+  [-176, 0, 152, 2.2, 8.7, 2.1], [-176, 0, 162, 2.3, 9.1, 0.3], [-176, 0, 172, 2.1, 8.6, 1.7], [-176, 0, 204, 2.2, 8.9, 2.9],
+  [-208, 0, 188, 2.2, 9.0, 1.2], [-208, 0, 198, 2.1, 8.4, 2.4], [-190, 0, 204, 2.3, 9.3, 0.8], [-166, 0, 206, 2.1, 8.6, 3.2],
 ];
 
-// Central avenue median shrubs (#50 Z04-002, strictly avoiding Shuanghui stele & crosswalk gaps)
+// Central avenue median shrubs (#50 Z04-002, strictly avoiding Shuanghui stele & crosswalk gaps, 6-tuple [x,y,z,r,h,rot])
 const NAXIS_MEDIAN_SHRUBS_ADD = [
-  [0.0, 0.9, -266], [0.0, 0.9, -258], [0.0, 0.9, -250],
-  [0.0, 0.9, -230], [0.0, 0.9, -222], [0.0, 0.9, -214],
-  [0.0, 0.9, -193], [0.0, 0.9, -185], [0.0, 0.9, -177],
-  [0.0, 0.9, -156], [0.0, 0.9, -148],
+  [0.0, 0, -266, 0.95, 0.95, 0.2], [0.0, 0, -258, 0.95, 0.95, 1.1], [0.0, 0, -250, 0.95, 0.95, 2.0],
+  [0.0, 0, -230, 0.95, 0.95, 0.5], [0.0, 0, -222, 0.95, 0.95, 1.7], [0.0, 0, -214, 0.95, 0.95, 2.8],
+  [0.0, 0, -193, 0.95, 0.95, 0.9], [0.0, 0, -185, 0.95, 0.95, 2.2], [0.0, 0, -177, 0.95, 0.95, 3.1],
+  [0.0, 0, -156, 0.95, 0.95, 1.4], [0.0, 0, -148, 0.95, 0.95, 2.6],
 ];
 
 export function installR57(root, patch) {
@@ -414,19 +414,18 @@ export function clearR57Trees(flora) {
       return !R57_CLEARED_TREES_XZ.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 2.2);
     });
   }
-  // #47 Z03-006: Add 20 young ginkgo trees in Weapon Plaza grid (idempotent check)
-  if (Array.isArray(flora.maple)) {
-    for (const [gx, gh, gz] of WP_GINKGO_ADD) {
-      if (!flora.maple.some(([x, , z]) => Math.hypot(x - gx, z - gz) < 1.5)) {
-        flora.maple.push([gx, gh, gz]);
-      }
+  // #47 Z03-006: Add 20 young ginkgo trees in Weapon Plaza grid (6-tuple idempotent check)
+  if (!Array.isArray(flora.ginkgo)) flora.ginkgo = [];
+  for (const row of WP_GINKGO_ADD) {
+    if (!flora.ginkgo.some(([x, , z]) => Math.hypot(x - row[0], z - row[2]) < 1.5)) {
+      flora.ginkgo.push([...row]);
     }
   }
-  // #50 Z04-002: Add 11 trimmed median shrubs along central North Gate avenue (idempotent check)
+  // #50 Z04-002: Add 11 trimmed median shrubs along central North Gate avenue (6-tuple idempotent check)
   if (Array.isArray(flora.ball_shrub)) {
-    for (const [sx, sh, sz] of NAXIS_MEDIAN_SHRUBS_ADD) {
-      if (!flora.ball_shrub.some(([x, , z]) => Math.hypot(x - sx, z - sz) < 1.5)) {
-        flora.ball_shrub.push([sx, sh, sz]);
+    for (const row of NAXIS_MEDIAN_SHRUBS_ADD) {
+      if (!flora.ball_shrub.some(([x, , z]) => Math.hypot(x - row[0], z - row[2]) < 1.5)) {
+        flora.ball_shrub.push([...row]);
       }
     }
   }
