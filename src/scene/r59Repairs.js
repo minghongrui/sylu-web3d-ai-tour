@@ -48,7 +48,7 @@ export function installR59(root, patch) {
     'B26_VolleyballAntennae', 'B26_VolleyballGreenCourts', 'B26_VolleyballWhiteLines',
     'B26_VolleyballNetPosts', 'B26_VolleyballNetMesh', 'B26_VolleyballNetTapes',
     // Z12 (#91/#96/#98)
-    'B25_TensileMembraneCanopy', 'B25_RostrumSteelFrame', 'SMG_SignText_Mesh', 'SMG_SignText',
+    'B25_TensileMembraneCanopy', 'B25_RostrumSteelFrame', 'B25_RostrumCables', 'SMG_SignText_Mesh', 'SMG_SignText',
     'V24_1_South1_DarkCarriageway', 'V24_1_South1_MedianCurb', 'V24_1_South1_MedianBed',
     // Z13 (#103)
     'R30_Lawn', 'R30_Curb', 'R30_Curve', 'R30_Trim', 'R30_Inset', 'R30_Bay', 'R30_Paint',
