@@ -57,7 +57,6 @@ export function installR64(root, patch) {
     if (
       o.name.startsWith('R62_NorthAxis_Sedan_') ||
       o.name.startsWith('R63_Z11_SELotCar_') ||
-      o.name.includes('P_LampBlue') ||
       o.name.startsWith('R61_Z22_NanpingPoplar_')
     ) {
       toDrop.push(o);
