@@ -2,6 +2,7 @@ import { installR59, r59SurfaceFinish, clearR59Trees } from './r59Repairs.js';
 import { installR60, r60SurfaceFinish, clearR60Trees } from './r60Repairs.js';
 import { installR61, r61SurfaceFinish, clearR61Trees } from './r61Repairs.js';
 import { installR62, r62SurfaceFinish, clearR62Trees } from './r62Repairs.js';
+import { installR63, r63SurfaceFinish, clearR63Trees } from './r63Repairs.js';
 import { installR58, r58SurfaceFinish, clearR58Trees } from './r58Repairs.js';
 import { installR57, r57SurfaceFinish, clearR57Trees } from './r57Repairs.js';
 import { installR56, b15Finish, clearR56Trees } from './r56Repairs.js';
@@ -772,6 +773,7 @@ export class CampusScene {
         plaza: loadPatch('./models/plaza_r41.glb'),
         fix61: loadPatch('./models/repair_r61.glb'),
         fix62: loadPatch('./models/repair_r62.glb'),
+        fix63: loadPatch('./models/repair_r63.glb'),
         fix60: loadPatch('./models/repair_r60.glb'),
         fix59: loadPatch('./models/repair_r59.glb'),
         fix58: loadPatch('./models/repair_r58.glb'),
@@ -1029,10 +1031,13 @@ export class CampusScene {
       else console.warn('R60 unavailable', update60.error);
       const update61 = await patchPromises.fix61;
       const update62 = await patchPromises.fix62;
+      const update63 = await patchPromises.fix63;
       if (update61.ok) installR61(root, update61.value.scene);
       else console.warn('R61 unavailable', update61.error);
       if (update62.ok) installR62(root, update62.value.scene);
       else console.warn('R62 unavailable', update62.error);
+      if (update63.ok) installR63(root, update63.value.scene);
+      else console.warn('R63 unavailable', update63.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1065,6 +1070,7 @@ export class CampusScene {
           r60SurfaceFinish(m);
           r61SurfaceFinish(m);
           r62SurfaceFinish(m);
+          r63SurfaceFinish(m);
           if (ml === 'sylu_master_grass_v3') {
             isMasterGrassBase = true;
           }
@@ -1227,6 +1233,7 @@ export class CampusScene {
     if (this.campusRoot.userData.r60) clearR60Trees(floraData);
     if (this.campusRoot.userData.r61) clearR61Trees(floraData);
     if (this.campusRoot.userData.r62) clearR62Trees(floraData);
+    if (this.campusRoot.userData.r63) clearR63Trees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
