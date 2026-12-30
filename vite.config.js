@@ -14,6 +14,14 @@ const UNUSED_DIST_ASSETS = [
   'models/west_r38.glb',
   'models/service_r38.glb',
   'models/route_r42.glb',
+  'models/entry_r46.glb',
+  'models/entry_r47.glb',
+  'models/entry_r48.glb',
+  'models/roads_r40.glb',
+  'models/west_r40.glb',
+  'models/dining_r31.glb',
+  'models/yifan_r30.glb',
+  'models/science_r26.glb',
   'draco/draco_encoder.js',
 ];
 

@@ -43,6 +43,7 @@ import { repairTerrain, installRoads } from './terrain.js';
 import terrainEdits from './terrain.json';
 import { bindPointFocus, pickView } from './pointFocus.js';
 import { batchStaticCampus, mergeStaticCampus } from './staticCampus.js';
+import { loadCampusModels } from './assetLoader.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -756,74 +757,70 @@ export class CampusScene {
     const gltfLoader = new GLTFLoader();
     gltfLoader.setDRACOLoader(dracoLoader);
 
-    this.onProgress(8, '正在加载沈阳理工大学 1:1 高精数字孪生校园模型 (Draco 压缩)...');
+    this.onProgress(8, '正在连接校园三维资源队列...');
 
     try {
-      // Prefetch all active incremental GLB patches concurrently alongside the base campus model,
-      // then apply them in the exact original order once the base mesh finishes loading.
-      const loadPatch = (url) =>
-        gltfLoader.loadAsync(url).then(
-          (value) => ({ ok: true, value }),
-          (error) => ({ ok: false, error })
-        );
+      // Prefetch flora coordinates alongside GLB downloads so vegetation builds with zero wait.
+      this._floraFetchPromise = fetch('./data/campus_flora.json?r=40').then(
+        (resp) => (resp.ok ? resp.json() : null),
+        () => null
+      );
 
-      const patchPromises = {
-        detail: loadPatch('./models/architecture_r17.glb'),
-        gate: loadPatch('./models/gate_r18.glb'),
-        south: loadPatch('./models/south_r19.glb'),
-        portals: loadPatch('./models/portals_r22.glb'),
-        shells: loadPatch('./models/shells_r25.glb'),
-        hall: loadPatch('./models/science_r26.glb'),
-        details: loadPatch('./models/campus_r27.glb'),
-        roads: loadPatch('./models/roads_r40.glb'),
-        residence: loadPatch('./models/residence_r29.glb'),
-        west: loadPatch('./models/west_r40.glb'),
-        perimeter: loadPatch('./models/edge_r40.glb'),
-        court: loadPatch('./models/yifan_r30.glb'),
-        dining: loadPatch('./models/dining_r31.glb'),
-        plaza: loadPatch('./models/plaza_r41.glb'),
-        fix61: loadPatch('./models/repair_r61.glb'),
-        fix62: loadPatch('./models/repair_r62.glb'),
-        fix63: loadPatch('./models/repair_r63.glb'),
-        fix64: loadPatch('./models/repair_r64.glb'),
-        fix65: loadPatch('./models/repair_r65.glb'),
-        fix66: loadPatch('./models/repair_r66.glb'),
-        fix67: loadPatch('./models/repair_r67.glb'),
-        fix68: loadPatch('./models/repair_r68.glb'),
-        fix60: loadPatch('./models/repair_r60.glb'),
-        fix59: loadPatch('./models/repair_r59.glb'),
-        fix58: loadPatch('./models/repair_r58.glb'),
-        fix57: loadPatch('./models/repair_r57.glb'),
-        fix56: loadPatch('./models/repair_r56.glb'),
-        fix55: loadPatch('./models/repair_r55.glb'),
-        setback54: loadPatch('./models/setback_r54.glb'),
-        repairs53: loadPatch('./models/repairs_r53.glb'),
-        landmarks52: loadPatch('./models/landmarks_r52.glb'),
-        hallGround: loadPatch('./models/hall_r51.glb'),
-        transit: loadPatch('./models/transit_r50.glb'),
-        boundary: loadPatch('./models/entry_r49.glb'),
-        library: loadPatch('./models/library_r44.glb'),
-        route: loadPatch('./models/route_r43.glb'),
-        service: loadPatch('./models/service_r39.glb'),
-      };
+      // Queue base campus model FIRST, then bounded-concurrency largest-first patch downloads,
+      // reporting monotonic aggregate progress across all 38 models (eliminates the 8% stall).
+      const patchEntries = [
+        { key: 'details', url: './models/campus_r27.glb', weight: 2.1 },
+        { key: 'boundary', url: './models/entry_r49.glb', weight: 2.1 },
+        { key: 'fix63', url: './models/repair_r63.glb', weight: 2.0 },
+        { key: 'repairs53', url: './models/repairs_r53.glb', weight: 1.8 },
+        { key: 'plaza', url: './models/plaza_r41.glb', weight: 1.4 },
+        { key: 'fix58', url: './models/repair_r58.glb', weight: 1.4 },
+        { key: 'route', url: './models/route_r43.glb', weight: 1.4 },
+        { key: 'transit', url: './models/transit_r50.glb', weight: 1.2 },
+        { key: 'portals', url: './models/portals_r22.glb', weight: 1.2 },
+        { key: 'detail', url: './models/architecture_r17.glb', weight: 1.1 },
+        { key: 'residence', url: './models/residence_r29.glb', weight: 1.1 },
+        { key: 'fix59', url: './models/repair_r59.glb', weight: 1.0 },
+        { key: 'fix60', url: './models/repair_r60.glb', weight: 1.0 },
+        { key: 'fix56', url: './models/repair_r56.glb', weight: 1.0 },
+        { key: 'fix55', url: './models/repair_r55.glb', weight: 0.9 },
+        { key: 'fix62', url: './models/repair_r62.glb', weight: 0.8 },
+        { key: 'fix61', url: './models/repair_r61.glb', weight: 0.8 },
+        { key: 'fix57', url: './models/repair_r57.glb', weight: 0.7 },
+        { key: 'south', url: './models/south_r19.glb', weight: 0.7 },
+        { key: 'perimeter', url: './models/edge_r40.glb', weight: 0.6 },
+        { key: 'roads', url: './models/roads_r40_draco.glb', weight: 0.6 },
+        { key: 'fix64', url: './models/repair_r64.glb', weight: 0.5 },
+        { key: 'shells', url: './models/shells_r25.glb', weight: 0.5 },
+        { key: 'west', url: './models/west_r40_draco.glb', weight: 0.5 },
+        { key: 'library', url: './models/library_r44.glb', weight: 0.4 },
+        { key: 'fix65', url: './models/repair_r65.glb', weight: 0.3 },
+        { key: 'gate', url: './models/gate_r18.glb', weight: 0.2 },
+        { key: 'landmarks52', url: './models/landmarks_r52.glb', weight: 0.2 },
+        { key: 'fix66', url: './models/repair_r66.glb', weight: 0.2 },
+        { key: 'fix67', url: './models/repair_r67.glb', weight: 0.2 },
+        { key: 'dining', url: './models/dining_r31_draco.glb', weight: 0.2 },
+        { key: 'hallGround', url: './models/hall_r51.glb', weight: 0.15 },
+        { key: 'fix68', url: './models/repair_r68.glb', weight: 0.15 },
+        { key: 'court', url: './models/yifan_r30_draco.glb', weight: 0.15 },
+        { key: 'hall', url: './models/science_r26_draco.glb', weight: 0.15 },
+        { key: 'service', url: './models/service_r39.glb', weight: 0.1 },
+        { key: 'setback54', url: './models/setback_r54.glb', weight: 0.1 },
+      ];
 
-      const gltf = await new Promise((resolve, reject) => {
-        gltfLoader.load(
-          './models/sylu_campus_1to1.glb',
-          resolve,
-          (xhr) => {
-            if (xhr.lengthComputable) {
-              const pct = Math.min(78, 10 + Math.round((xhr.loaded / xhr.total) * 68));
-              const mbLoaded = (xhr.loaded / (1024 * 1024)).toFixed(1);
-              const mbTotal = (xhr.total / (1024 * 1024)).toFixed(1);
-              this.onProgress(pct, `正在并发下载并解压三维校园几何 (${mbLoaded} / ${mbTotal} MB)...`);
-            }
-          },
-          reject
-        );
+      const { basePromise, patchPromises, allSettled } = loadCampusModels(gltfLoader, {
+        baseUrl: './models/sylu_campus_1to1.glb',
+        patchEntries,
+        maxConcurrent: this.isMobile ? 4 : 6,
+        onProgress: (pct, msg) => this.onProgress(pct, msg),
       });
 
-      this.onProgress(82, '正在优化建筑 PBR 材质、阴影与琴湖水波着色器...');
+      const baseRes = await basePromise;
+      if (!baseRes.ok) throw baseRes.error;
+      const gltf = baseRes.value;
+      await allSettled;
+
+      this.onProgress(86, '正在合并建筑 PBR 材质、阴影与琴湖水波着色器...');
       const root = gltf.scene;
       try {
         const res = await patchPromises.detail;
@@ -1265,9 +1262,12 @@ export class CampusScene {
   }
 
   async _loadAndBuildFlora(yifanCourt) {
-    const resp = await fetch('./data/campus_flora.json?r=40');
-    if (!resp.ok) throw new Error('Flora HTTP ' + resp.status);
-    const floraData = await resp.json();
+    let floraData = this._floraFetchPromise ? await this._floraFetchPromise : null;
+    if (!floraData) {
+      const resp = await fetch('./data/campus_flora.json?r=40');
+      if (!resp.ok) throw new Error('Flora HTTP ' + resp.status);
+      floraData = await resp.json();
+    }
     clearLakeTree(floraData);
     if (this.campusRoot.userData.repairs53) clearAxis(floraData);
     if (this.campusRoot.userData.r55) clearRoadTrees(floraData);
