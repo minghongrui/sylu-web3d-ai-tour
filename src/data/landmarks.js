@@ -97,7 +97,7 @@ export const LANDMARKS = [
     en: 'ZHIXUETANG ACADEMIC COMPLEX',
     category: 'history',
     tag: '科教兴国 · 育人主阵地',
-    anchor: [154.0, 21.0, 161.6],
+    anchor: [118.0, 21.5, 108.0],
     camPos: [39, 17, 48],
     camTarget: [94, 10, 92],
     alternate: { label: '看玻璃塔', back: '看弧形正面', camPos: [113, 4.88, 83], camTarget: [76, 12.3, 121] },

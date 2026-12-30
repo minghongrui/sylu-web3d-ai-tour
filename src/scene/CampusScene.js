@@ -1,6 +1,7 @@
 import { installR59, r59SurfaceFinish, clearR59Trees } from './r59Repairs.js';
 import { installR60, r60SurfaceFinish, clearR60Trees } from './r60Repairs.js';
 import { installR61, r61SurfaceFinish, clearR61Trees } from './r61Repairs.js';
+import { installR62, r62SurfaceFinish, clearR62Trees } from './r62Repairs.js';
 import { installR58, r58SurfaceFinish, clearR58Trees } from './r58Repairs.js';
 import { installR57, r57SurfaceFinish, clearR57Trees } from './r57Repairs.js';
 import { installR56, b15Finish, clearR56Trees } from './r56Repairs.js';
@@ -540,8 +541,8 @@ export class CampusScene {
   }
 
   _initFountain() {
-    // Live multi-ring animated fountain at Admin Building Plaza (-382, 0.9, -229) (R57 dense mist upgrade)
-    const count = 2200;
+    // Live multi-ring animated fountain at Admin Building Plaza (-382, 0.9, -229) (R62 crisp fine spray preserving deep teal water!)
+    const count = 560;
     const positions = new Float32Array(count * 3);
     const vel = new Float32Array(count * 3);
     const phases = new Float32Array(count);
@@ -549,17 +550,17 @@ export class CampusScene {
 
     for (let i = 0; i < count; i++) {
       const ring = i % 3;
-      const angle = (i / count) * Math.PI * 2 * 23;
-      const r0 = ring === 0 ? 0.35 : ring === 1 ? 2.4 : 4.6;
-      const speedY = ring === 0 ? 9.6 : ring === 1 ? 7.0 : 5.0;
-      const outV = ring === 0 ? 0.72 : ring === 1 ? 1.5 : 1.75;
+      const angle = (i / count) * Math.PI * 2 * 17;
+      const r0 = ring === 0 ? 0.30 : ring === 1 ? 2.1 : 4.2;
+      const speedY = ring === 0 ? 8.2 : ring === 1 ? 5.8 : 4.2;
+      const outV = ring === 0 ? 0.55 : ring === 1 ? 1.25 : 1.45;
 
       positions[i * 3] = center.x + Math.cos(angle) * r0;
       positions[i * 3 + 1] = center.y;
       positions[i * 3 + 2] = center.z + Math.sin(angle) * r0;
 
       vel[i * 3] = Math.cos(angle) * outV;
-      vel[i * 3 + 1] = speedY + (i % 7) * 0.22;
+      vel[i * 3 + 1] = speedY + (i % 7) * 0.18;
       vel[i * 3 + 2] = Math.sin(angle) * outV;
       phases[i] = Math.random();
     }
@@ -569,7 +570,7 @@ export class CampusScene {
     const alpha = new Uint8Array(64 * 64 * 4);
     for (let i = 0; i < alpha.length / 4; i++) {
       const r = Math.hypot((i % 64) - 31.5, Math.floor(i / 64) - 31.5) / 31.5;
-      const v = Math.round(255 * Math.max(0, 1 - r * r) ** 2.2);
+      const v = Math.round(255 * Math.max(0, 1 - r * r) ** 2.4);
       alpha[i * 4] = alpha[i * 4 + 1] = alpha[i * 4 + 2] = 255;
       alpha[i * 4 + 3] = v;
     }
@@ -577,12 +578,12 @@ export class CampusScene {
     mist.magFilter = THREE.LinearFilter;
     mist.needsUpdate = true;
     const mat = new THREE.PointsMaterial({
-      color: 0xe6f4ff,
-      size: 0.34,
+      color: 0xd8eef8,
+      size: 0.18,
       sizeAttenuation: true,
       alphaMap: mist,
       transparent: true,
-      opacity: 0.40,
+      opacity: 0.24,
       depthWrite: false,
     });
     const pts = new THREE.Points(geo, mat);
@@ -770,6 +771,7 @@ export class CampusScene {
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
         fix61: loadPatch('./models/repair_r61.glb'),
+        fix62: loadPatch('./models/repair_r62.glb'),
         fix60: loadPatch('./models/repair_r60.glb'),
         fix59: loadPatch('./models/repair_r59.glb'),
         fix58: loadPatch('./models/repair_r58.glb'),
@@ -1026,8 +1028,11 @@ export class CampusScene {
       if (update60.ok) installR60(root, update60.value.scene);
       else console.warn('R60 unavailable', update60.error);
       const update61 = await patchPromises.fix61;
+      const update62 = await patchPromises.fix62;
       if (update61.ok) installR61(root, update61.value.scene);
       else console.warn('R61 unavailable', update61.error);
+      if (update62.ok) installR62(root, update62.value.scene);
+      else console.warn('R62 unavailable', update62.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1059,6 +1064,7 @@ export class CampusScene {
           r59SurfaceFinish(m);
           r60SurfaceFinish(m);
           r61SurfaceFinish(m);
+          r62SurfaceFinish(m);
           if (ml === 'sylu_master_grass_v3') {
             isMasterGrassBase = true;
           }
@@ -1137,10 +1143,10 @@ export class CampusScene {
             metalness: isFountainWater ? 0.10 : 0.24,
             normalMap: this.waterNormalMap,
             normalScale: new THREE.Vector2(0.42, 0.42),
-            envMapIntensity: isFountainWater ? 0.32 : 1.75,
+            envMapIntensity: isFountainWater ? 0.45 : 1.75,
             side: THREE.DoubleSide,
-            transparent: true,
-            opacity: isFountainWater ? 0.94 : 0.92,
+            transparent: !isFountainWater,
+            opacity: isFountainWater ? 1.0 : 0.92,
           });
           if (!isFountainWater) {
             waterMat.onBeforeCompile = (shader) => {
@@ -1220,6 +1226,7 @@ export class CampusScene {
     if (this.campusRoot.userData.r59) clearR59Trees(floraData);
     if (this.campusRoot.userData.r60) clearR60Trees(floraData);
     if (this.campusRoot.userData.r61) clearR61Trees(floraData);
+    if (this.campusRoot.userData.r62) clearR62Trees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
