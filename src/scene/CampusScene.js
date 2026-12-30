@@ -1,5 +1,6 @@
 import { installR59, r59SurfaceFinish, clearR59Trees } from './r59Repairs.js';
 import { installR60, r60SurfaceFinish, clearR60Trees } from './r60Repairs.js';
+import { installR61, r61SurfaceFinish, clearR61Trees } from './r61Repairs.js';
 import { installR58, r58SurfaceFinish, clearR58Trees } from './r58Repairs.js';
 import { installR57, r57SurfaceFinish, clearR57Trees } from './r57Repairs.js';
 import { installR56, b15Finish, clearR56Trees } from './r56Repairs.js';
@@ -768,6 +769,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        fix61: loadPatch('./models/repair_r61.glb'),
         fix60: loadPatch('./models/repair_r60.glb'),
         fix59: loadPatch('./models/repair_r59.glb'),
         fix58: loadPatch('./models/repair_r58.glb'),
@@ -1023,6 +1025,9 @@ export class CampusScene {
       const update60 = await patchPromises.fix60;
       if (update60.ok) installR60(root, update60.value.scene);
       else console.warn('R60 unavailable', update60.error);
+      const update61 = await patchPromises.fix61;
+      if (update61.ok) installR61(root, update61.value.scene);
+      else console.warn('R61 unavailable', update61.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1053,6 +1058,7 @@ export class CampusScene {
           r58SurfaceFinish(m);
           r59SurfaceFinish(m);
           r60SurfaceFinish(m);
+          r61SurfaceFinish(m);
           if (ml === 'sylu_master_grass_v3') {
             isMasterGrassBase = true;
           }
@@ -1074,7 +1080,7 @@ export class CampusScene {
             this.windowMaterials.set(m, { base: m.emissive.clone(), glow: new THREE.Color(glow) });
           }
           if (ml.includes('asphalt') || ml.includes('campuslane')) {
-            if (ml === 'z7r1_matteasphalt' || ml === 'sylu_asphalt_world' || ml === 'v25_darkasphalt' || ml === 'mat_v20_asphaltclean' || ml === 'r13_hosp_darkasphalt' || ml === 'r60_petro_spurasphalt' || ml === 'r60_courtyardasphalt') {
+            if (ml === 'z7r1_matteasphalt' || ml === 'sylu_asphalt_world' || ml === 'v25_darkasphalt' || ml === 'mat_v20_asphaltclean' || ml === 'r13_hosp_darkasphalt' || ml === 'r60_petro_spurasphalt' || ml === 'r60_courtyardasphalt' || ml === 'r61_cityasphalt') {
               m.map = asphalt;
               m.normalMap = m.roughnessMap = m.metalnessMap = null;
               m.color.setHex(0xfff7f1);
@@ -1213,6 +1219,7 @@ export class CampusScene {
     if (this.campusRoot.userData.r58) clearR58Trees(floraData);
     if (this.campusRoot.userData.r59) clearR59Trees(floraData);
     if (this.campusRoot.userData.r60) clearR60Trees(floraData);
+    if (this.campusRoot.userData.r61) clearR61Trees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
@@ -1248,7 +1255,8 @@ export class CampusScene {
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4a3b, roughness: 0.92, metalness: 0.0 });
 
     const decGeo = createLeafyCrownGeo(0.95, this.isMobile ? 7 : 10);
-    const colGeo = createLeafyCrownGeo(1.32, this.isMobile ? 7 : 10);
+    // #160 Z25-008: Lower poplar vertical stretch (1.32 -> 1.04) to stop vertical streaking
+    const colGeo = createLeafyCrownGeo(1.04, this.isMobile ? 7 : 10);
     const conGeo = createConiferCrownGeo();
     const shrubGeo = createLeafyCrownGeo(0.75, this.isMobile ? 5 : 7);
     const hedgeGeo = new THREE.BoxGeometry(1.45, 1.0, 1.45);
@@ -1341,9 +1349,11 @@ export class CampusScene {
         const safeH = Math.max(0.5, Math.min(21.0, h * 0.90));
 
         if (st.type === 'shrub') {
-          dummy.position.set(x, y + safeH * 0.45, z);
+          // #160 Z25-008: Clamp ball_shrub horizontal radius >= 0.85 * height (eliminates spiky needle shrubs!)
+          const shrubR = Math.max(safeR * 1.1, safeH * 0.88);
+          dummy.position.set(x, y + safeH * 0.42, z);
           dummy.rotation.set(0, rz, 0);
-          dummy.scale.set(safeR * 1.1 * canopyBoost, safeH * 0.95 * canopyBoost, safeR * 1.1 * canopyBoost);
+          dummy.scale.set(shrubR * canopyBoost, safeH * 0.85 * canopyBoost, shrubR * canopyBoost);
         } else if (st.type === 'hedge') {
           dummy.position.set(x, y, z);
           dummy.rotation.set(0, rz, 0);
@@ -1867,8 +1877,10 @@ export class CampusScene {
     const camDistToTarget = this.camera.position.distanceTo(this.controls.target);
     const pedestrian = this.navMode === 'fpv' || this.camera.position.y < 12;
     const isCloseZoom = pedestrian || camDistToTarget < 145;
-    const shallow = this.camera.position.y / Math.max(camDistToTarget,1) < .31;
-    const maxPins = pedestrian ? 2 : (isCloseZoom || shallow ? 4 : 9);
+    const elevRatio = this.camera.position.y / Math.max(camDistToTarget, 1);
+    const shallow = elevRatio < 0.31;
+    // #165 Z26-010: Stricter pin cap at mid-low angles (elevRatio < 0.45 -> max 5)
+    const maxPins = pedestrian ? 2 : (isCloseZoom || shallow ? 4 : (elevRatio < 0.45 ? 5 : 9));
     const proj = this._tmpProj;
 
     const candidates = [];
@@ -1888,7 +1900,12 @@ export class CampusScene {
       proj.copy(vec).project(this.camera);
       const inFront = proj.z < 1.0 && proj.z > -1.0;
       const sx = (proj.x * 0.5 + 0.5) * w;
-      const sy = (-proj.y * 0.5 + 0.5) * h;
+      let sy = (-proj.y * 0.5 + 0.5) * h;
+      // Preserve ① 北大门 when slightly touching top-bar safeTop instead of silently dropping it
+      const isNorthGate = id === 'north_gate';
+      if (isNorthGate && inFront && sx >= 24 && sx <= w - 24 && sy >= safeTop - 26 && sy < safeTop + 28) {
+        sy = safeTop + 28;
+      }
       if (!inFront || sx < 24 || sx > w - 24 || sy < safeTop || sy > h - 24) {
         if (pin.lastVis !== 'hidden') {
           el.style.visibility = 'hidden';
@@ -1897,10 +1914,10 @@ export class CampusScene {
         }
         continue;
       }
-      candidates.push({ id, pin, el, isAct, distToCam, sx, sy });
+      candidates.push({ id, pin, el, isAct, isNorthGate, distToCam, sx, sy });
     }
 
-    candidates.sort((a, b) => (b.isAct ? 1 : 0) - (a.isAct ? 1 : 0) || a.distToCam - b.distToCam);
+    candidates.sort((a, b) => (b.isAct ? 1 : 0) - (a.isAct ? 1 : 0) || (b.isNorthGate ? 1 : 0) - (a.isNorthGate ? 1 : 0) || a.distToCam - b.distToCam);
 
     const placed = [];
     const rectsOverlap = (a, b) => !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
@@ -1908,7 +1925,7 @@ export class CampusScene {
     for (const c of candidates) {
       const pw = c.pin.pw;
       const ph = c.pin.ph;
-      let sy = c.sy - (pedestrian ? 22 : 12);
+      let sy = c.sy - (pedestrian ? 18 : 10);
       let hiddenByOverlap = placed.length >= maxPins;
 
       for (let attempt = 0; attempt < 3 && !hiddenByOverlap; attempt++) {
@@ -1916,10 +1933,11 @@ export class CampusScene {
         const hitsBlocker = blockers.some((b) => rectsOverlap(box, b));
         const hitsPin = placed.some((p) => rectsOverlap(box, p));
         if (!hitsBlocker && !hitsPin && box.top >= safeTop && box.left >= 5 && box.right <= w - 5) {
-          placed.push({ left: box.left - 4, right: box.right + 4, top: box.top - 4, bottom: box.bottom + 4 });
+          // #165 Z26-010: Generous 15px pad prevents ③ & ⑩ pin crowding
+          placed.push({ left: box.left - 15, right: box.right + 15, top: box.top - 12, bottom: box.bottom + 12 });
           break;
         }
-        sy -= ph + 6;
+        sy -= ph + 10;
         if (attempt === 2) {
           hiddenByOverlap = true;
         }

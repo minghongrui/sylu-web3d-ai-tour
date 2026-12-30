@@ -597,8 +597,10 @@ button svg, .lucide { width: 18px; height: 18px; stroke-width: 1.85; flex-shrink
   .top-bar { gap: 13px; }
 }
 @media (max-height: 760px) {
-  .minimap-box { display: none; }
-  .left-panel, .landmark-card { max-height: calc(100dvh - var(--top) - var(--pad)); }
+  /* #165 Z26-010: Keep minimap visible & compact on 760px / 960x540 viewports instead of hiding! */
+  .minimap-box { width: 168px; padding: 6px; bottom: 10px; left: 10px; }
+  .minimap-header { font-size: 11px; padding: 0 2px 4px; }
+  .left-panel, .landmark-card { max-height: calc(100dvh - var(--top) - 148px); }
 }
 @media (max-width: 960px), (max-height: 540px) {
   :root { --pad: 10px; --top: 74px; }
@@ -606,7 +608,9 @@ button svg, .lucide { width: 18px; height: 18px; stroke-width: 1.85; flex-shrink
   .brand { gap: 7px; }
   .brand-emblem { width: 30px; height: 30px; }
   .brand-name { width: 115px; }
-  .brand-text, .minimap-box, .panel-footer-stats, #btn-quiz span { display: none; }
+  .brand-text, .panel-footer-stats, #btn-quiz span { display: none; }
+  .minimap-box { width: 152px; padding: 5px; bottom: 8px; left: 8px; }
+  .minimap-header { font-size: 10px; padding: 0 2px 3px; }
   .pill-btn { padding: 0 8px; gap: 5px; font-size: 12px; }
   .icon-pill { width: 32px; }
   .utilities { gap: 3px; }
