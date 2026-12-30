@@ -110,6 +110,15 @@ export function installR68(root, patch) {
     return list;
   };
 
+  // R58 removed the old 018 and gold stars in Blender, but the web base
+  // baked those letters into shared paint batches. Keep the R58 008 skin.
+  for (const nm of ['Batch_B04_WhiteSteelPaint_0', 'Batch_B04_StarGold_0']) {
+    for (const o of byName(nm)) {
+      cutBatchAnyVert(o, (x, y, z) =>
+        z > 2.15 && z < 2.98 && Math.hypot(x + 192.14, y + 188.47) < 1.75);
+    }
+  }
+
   // 1. Library North Door Vestibule: cut colliding old mullions/glass/frames ONLY in doorway bay
   //    (Y[53.35, 54.68], Z[4.18, 7.08] — keeps R44_Screen/Lettering Z>=7.12 & stair handrails Y>=55.2 intact!)
   for (const nm of [

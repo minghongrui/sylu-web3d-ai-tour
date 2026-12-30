@@ -114,7 +114,7 @@ test('r68SurfaceFinish locks brushed stainless, clear door glass & matte tank ar
 test('clearR68Trees relocates 7 Weapon Plaza ginkgos & restores East Gate -> Metro C trees and shrubs', () => {
   const flora = {
     ginkgo: [
-      [-198, 0, 198, 2.2, 8.8, 0], // Bl (-198, -198) -> (-192, -182) => Three z=182
+      [-198, 0, 198, 2.2, 8.8, 0], // Bl (-198, -198) -> (-190, -178) => Three z=178
       [-208, 0, 188, 2.2, 9.0, 0], // Bl (-208, -188) -> (-202, -172) => Three z=172
       [-208, 0, 198, 2.1, 8.4, 0], // Bl (-208, -198) -> (-206, -158) => Three z=158
       [-190, 0, 204, 2.3, 9.3, 0], // Bl (-190, -204) -> (-186, -194) => Three z=194
@@ -128,11 +128,11 @@ test('clearR68Trees relocates 7 Weapon Plaza ginkgos & restores East Gate -> Met
   };
   clearR68Trees(flora);
   assert.deepEqual(flora.ginkgo.map(([x, , z]) => [x, z]), [
-    [-192, 182],
+    [-190, 178],
     [-202, 172],
     [-206, 158],
     [-186, 194],
-    [-187, 160], [-195, 174], [-169, 203], [-185, 162],
+    [-188, 158], [-195, 174], [-169, 203], [-185, 162],
   ]);
   assert.deepEqual(flora.elm[0], [-184, 0, 162, 2, 8, 0]);
   const first = structuredClone(flora.ginkgo);
@@ -140,4 +140,24 @@ test('clearR68Trees relocates 7 Weapon Plaza ginkgos & restores East Gate -> Met
   assert.deepEqual(flora.ginkgo, first);
   assert.ok(flora.elm.some(([x, , z]) => Math.abs(x - 1280.8) < 0.2 && Math.abs(-z - 294.5) < 1.0));
   assert.ok(flora.ball_shrub.length >= 90);
+});
+
+test('remove baked T34 markings only within turret, keeping unrelated paint and 008', () => {
+  const root = new THREE.Group();
+  for (const name of ['Batch_B04_WhiteSteelPaint_0', 'Batch_B04_StarGold_0', 'R58_T34_008_TurretSkin']) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+      -191.1,2.5,188.5, -191.2,2.7,188.5, -191.2,2.6,188.4,
+      -192,1,188, -192,1.1,188, -192,1,188.1,
+      -180,2.5,186, -180,2.6,186, -180,2.5,186.1,
+    ],3));
+    const obj = new THREE.Mesh(geometry);
+    obj.name = name;
+    root.add(obj);
+  }
+  installR68(root, makePatch());
+  for (const name of ['Batch_B04_WhiteSteelPaint_0', 'Batch_B04_StarGold_0']) {
+    assert.deepEqual([...root.getObjectByName(name).geometry.index.array], [3,4,5,6,7,8]);
+  }
+  assert.equal(root.getObjectByName('R58_T34_008_TurretSkin').geometry.index, null);
 });
