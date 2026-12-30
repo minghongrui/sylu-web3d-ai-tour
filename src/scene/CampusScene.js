@@ -7,6 +7,7 @@ import { installR64, r64SurfaceFinish, clearR64Trees } from './r64Repairs.js';
 import { installR65, r65SurfaceFinish, clearR65Trees } from './r65Repairs.js';
 import { installR66, r66SurfaceFinish, clearR66Trees } from './r66Repairs.js';
 import { installR67, r67SurfaceFinish, clearR67Trees } from './r67Repairs.js';
+import { installR68, r68SurfaceFinish, clearR68Trees } from './r68Repairs.js';
 import { installR58, r58SurfaceFinish, clearR58Trees } from './r58Repairs.js';
 import { installR57, r57SurfaceFinish, clearR57Trees } from './r57Repairs.js';
 import { installR56, b15Finish, clearR56Trees } from './r56Repairs.js';
@@ -788,6 +789,7 @@ export class CampusScene {
         fix65: loadPatch('./models/repair_r65.glb'),
         fix66: loadPatch('./models/repair_r66.glb'),
         fix67: loadPatch('./models/repair_r67.glb'),
+        fix68: loadPatch('./models/repair_r68.glb'),
         fix60: loadPatch('./models/repair_r60.glb'),
         fix59: loadPatch('./models/repair_r59.glb'),
         fix58: loadPatch('./models/repair_r58.glb'),
@@ -1050,6 +1052,7 @@ export class CampusScene {
       const update65 = await patchPromises.fix65;
       const update66 = await patchPromises.fix66;
       const update67 = await patchPromises.fix67;
+      const update68 = await patchPromises.fix68;
       if (update61.ok) installR61(root, update61.value.scene);
       else console.warn('R61 unavailable', update61.error);
       if (update62.ok) installR62(root, update62.value.scene);
@@ -1064,6 +1067,8 @@ export class CampusScene {
       else console.warn('R66 unavailable', update66.error);
       if (update67.ok) installR67(root, update67.value.scene);
       else console.warn('R67 unavailable', update67.error);
+      if (update68.ok) installR68(root, update68.value.scene);
+      else console.warn('R68 unavailable', update68.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1101,6 +1106,7 @@ export class CampusScene {
           r65SurfaceFinish(m);
           r66SurfaceFinish(m);
           r67SurfaceFinish(m);
+          r68SurfaceFinish(m);
           // Only lower true campus-wide base ground sheets — never local raised grass islands!
           if (ml === 'sylu_master_grass_v3' && /^(Batch_SYLU_Master_Grass_V3|Master_Ground|R66_Z26_MasterGroundC_GapFill)/i.test(child.name || '')) {
             isMasterGrassBase = true;
@@ -1277,6 +1283,7 @@ export class CampusScene {
     if (this.campusRoot.userData.r65) clearR65Trees(floraData);
     if (this.campusRoot.userData.r66) clearR66Trees(floraData);
     if (this.campusRoot.userData.r67) clearR67Trees(floraData);
+    if (this.campusRoot.userData.r68) clearR68Trees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);

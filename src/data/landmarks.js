@@ -54,7 +54,7 @@ export const LANDMARKS = [
     en: 'LIBRARY, WEAPON MUSEUM & J-5',
     category: 'ordnance',
     tag: '全国高校独有 · 歼-5战机',
-    anchor: [0.0, 24.0, 0.0],
+    anchor: [0.0, 26.0, 0.0],
     camPos: [112.0, 71.0, -96.0],
     camTarget: [8.0, 13.0, 0.0],
     alternate: { label: '看兵器馆', back: '看图书馆', camPos: [79, 5.1, 7.2], camTarget: [58, 4.3, 0] },
