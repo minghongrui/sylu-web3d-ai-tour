@@ -1,4 +1,5 @@
 import { installR59, r59SurfaceFinish, clearR59Trees } from './r59Repairs.js';
+import { installR60, r60SurfaceFinish, clearR60Trees } from './r60Repairs.js';
 import { installR58, r58SurfaceFinish, clearR58Trees } from './r58Repairs.js';
 import { installR57, r57SurfaceFinish, clearR57Trees } from './r57Repairs.js';
 import { installR56, b15Finish, clearR56Trees } from './r56Repairs.js';
@@ -154,8 +155,8 @@ function createLeafClusterTexture(kind = 'broadleaf') {
   };
   const pal = palettes[kind] || palettes.broadleaf;
 
-  // Draw crisp layered botanical pointed leaves radiating from twigs with realistic fine gaps
-  const leafCount = kind === 'conifer' ? 300 : 240;
+  // Draw crisp layered botanical pointed leaves radiating from twigs with realistic fine gaps (R60 finer broadleaf scale #130)
+  const leafCount = kind === 'conifer' ? 320 : (kind === 'broadleaf' ? 340 : 260);
   let seed = kind.charCodeAt(0) * 97 + 13;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -190,20 +191,20 @@ function createLeafClusterTexture(kind = 'broadleaf') {
     } else if (kind === 'willow') {
       ctx.ellipse(0, 0, 26 + rand() * 12, 6.5 + rand() * 3, 0, 0, Math.PI * 2);
     } else {
-      const rx = 20 + rand() * 14;
-      const ry = 10 + rand() * 6;
+      const rx = 10 + rand() * 6;
+      const ry = 5.2 + rand() * 3.2;
       ctx.moveTo(-rx, 0);
-      ctx.quadraticCurveTo(0, -ry * 1.25, rx, 0);
-      ctx.quadraticCurveTo(0, ry * 1.25, -rx, 0);
+      ctx.quadraticCurveTo(0, -ry * 1.22, rx, 0);
+      ctx.quadraticCurveTo(0, ry * 1.22, -rx, 0);
       ctx.closePath();
     }
     ctx.fill();
     if (kind !== 'conifer') {
-      ctx.strokeStyle = 'rgba(215, 240, 170, 0.24)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(215, 240, 170, 0.22)';
+      ctx.lineWidth = 1.0;
       ctx.beginPath();
-      ctx.moveTo(-14, 0);
-      ctx.lineTo(14, 0);
+      ctx.moveTo(-8, 0);
+      ctx.lineTo(8, 0);
       ctx.stroke();
     }
     ctx.restore();
@@ -575,12 +576,12 @@ export class CampusScene {
     mist.magFilter = THREE.LinearFilter;
     mist.needsUpdate = true;
     const mat = new THREE.PointsMaterial({
-      color: 0xeaf6ff,
-      size: 0.25,
+      color: 0xe6f4ff,
+      size: 0.34,
       sizeAttenuation: true,
       alphaMap: mist,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.40,
       depthWrite: false,
     });
     const pts = new THREE.Points(geo, mat);
@@ -767,6 +768,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        fix60: loadPatch('./models/repair_r60.glb'),
         fix59: loadPatch('./models/repair_r59.glb'),
         fix58: loadPatch('./models/repair_r58.glb'),
         fix57: loadPatch('./models/repair_r57.glb'),
@@ -1018,6 +1020,9 @@ export class CampusScene {
       const update59 = await patchPromises.fix59;
       if (update59.ok) installR59(root, update59.value.scene);
       else console.warn('R59 unavailable', update59.error);
+      const update60 = await patchPromises.fix60;
+      if (update60.ok) installR60(root, update60.value.scene);
+      else console.warn('R60 unavailable', update60.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1047,6 +1052,7 @@ export class CampusScene {
           r57SurfaceFinish(m);
           r58SurfaceFinish(m);
           r59SurfaceFinish(m);
+          r60SurfaceFinish(m);
           if (ml === 'sylu_master_grass_v3') {
             isMasterGrassBase = true;
           }
@@ -1054,8 +1060,7 @@ export class CampusScene {
             ml.startsWith('sylu_water_') ||
             ml.includes('qinhurippledwater') ||
             ml.includes('baitabaowater') ||
-            ml.includes('fountainbasinwater') ||
-            ml.includes('fountainwater')
+            (ml.includes('fountain') && ml.includes('water'))
           ) {
             isWater = true;
           }
@@ -1069,7 +1074,7 @@ export class CampusScene {
             this.windowMaterials.set(m, { base: m.emissive.clone(), glow: new THREE.Color(glow) });
           }
           if (ml.includes('asphalt') || ml.includes('campuslane')) {
-            if (ml === 'z7r1_matteasphalt' || ml === 'sylu_asphalt_world' || ml === 'v25_darkasphalt' || ml === 'mat_v20_asphaltclean' || ml === 'r13_hosp_darkasphalt') {
+            if (ml === 'z7r1_matteasphalt' || ml === 'sylu_asphalt_world' || ml === 'v25_darkasphalt' || ml === 'mat_v20_asphaltclean' || ml === 'r13_hosp_darkasphalt' || ml === 'r60_petro_spurasphalt' || ml === 'r60_courtyardasphalt') {
               m.map = asphalt;
               m.normalMap = m.roughnessMap = m.metalnessMap = null;
               m.color.setHex(0xfff7f1);
@@ -1120,16 +1125,30 @@ export class CampusScene {
           }
           const isFountainWater = /fountain/i.test(child.name) || mats.some((m) => m && /fountain/i.test(m.name || ''));
           const waterMat = new THREE.MeshStandardMaterial({
-            color: new THREE.Color(isFountainWater ? '#164648' : '#2a6c70'),
+            name: isFountainWater ? 'R57_FountainBasinTealWater' : 'Z7R1_BaitabaoWater',
+            color: new THREE.Color(isFountainWater ? '#0d3b3e' : '#1e585a'),
             roughness: isFountainWater ? 0.14 : 0.09,
-            metalness: isFountainWater ? 0.12 : 0.28,
+            metalness: isFountainWater ? 0.10 : 0.24,
             normalMap: this.waterNormalMap,
             normalScale: new THREE.Vector2(0.42, 0.42),
-            envMapIntensity: isFountainWater ? 0.45 : 1.9,
+            envMapIntensity: isFountainWater ? 0.32 : 1.75,
             side: THREE.DoubleSide,
             transparent: true,
-            opacity: isFountainWater ? 0.68 : 0.90,
+            opacity: isFountainWater ? 0.94 : 0.92,
           });
+          if (!isFountainWater) {
+            waterMat.onBeforeCompile = (shader) => {
+              shader.vertexShader = 'varying vec2 r60WatXZ;\n' + shader.vertexShader.replace(
+                '#include <project_vertex>',
+                'r60WatXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\n#include <project_vertex>',
+              );
+              shader.fragmentShader = 'varying vec2 r60WatXZ;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+  float waveTint = 0.5 + 0.5 * sin(r60WatXZ.x * 0.045) * cos(r60WatXZ.y * 0.065);
+  diffuseColor.rgb = mix(vec3(0.08, 0.22, 0.19), diffuseColor.rgb, 0.55 + 0.45 * waveTint);
+`);
+            };
+            waterMat.customProgramCacheKey = () => 'r60RiverWaterDepth';
+          }
           child.material = waterMat;
           child.receiveShadow = true;
           this.waterMeshes.push(child);
@@ -1193,6 +1212,7 @@ export class CampusScene {
     if (this.campusRoot.userData.r57) clearR57Trees(floraData);
     if (this.campusRoot.userData.r58) clearR58Trees(floraData);
     if (this.campusRoot.userData.r59) clearR59Trees(floraData);
+    if (this.campusRoot.userData.r60) clearR60Trees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
@@ -1304,6 +1324,14 @@ export class CampusScene {
       const inst = new THREE.InstancedMesh(geo, mat, items.length);
       inst.castShadow = castShadow;
       inst.receiveShadow = true;
+      // #139 Z19-009: Alpha-tested depth material so tree shadows follow leaf silhouettes (no solid blocky crosses!)
+      if (castShadow && mat.map && mat.alphaTest > 0) {
+        inst.customDepthMaterial = new THREE.MeshDepthMaterial({
+          depthPacking: THREE.RGBADepthPacking,
+          map: mat.map,
+          alphaTest: mat.alphaTest,
+        });
+      }
 
       for (let i = 0; i < items.length; i++) {
         const { item, st, canopyBoost } = items[i];

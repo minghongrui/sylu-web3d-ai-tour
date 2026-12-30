@@ -408,7 +408,7 @@ export function r59SurfaceFinish(m) {
     return;
   }
 
-  // #102 R24_BrightRoof standing-seam silver-gray ribbed metal shader
+  // #102 R24_BrightRoof standing-seam silver-gray ribbed metal shader (kept crisp at aerial distance!)
   if (m.name === 'R24_BrightRoof') {
     m.userData.r59Surf = true;
     m.userData.campusFinish = true;
@@ -423,13 +423,21 @@ export function r59SurfaceFinish(m) {
         'r59RfP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>',
       );
       shader.fragmentShader = 'varying vec3 r59RfP;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
-  float rib = fract(r59RfP.z / 0.45);
-  float seam = 1.0 - smoothstep(0.0, 0.08, rib) * smoothstep(0.0, 0.08, 1.0 - rib);
-  float aa = 1.0 - smoothstep(0.18, 0.65, fwidth(r59RfP.z / 0.45));
-  diffuseColor.rgb *= (1.0 - aa * seam * 0.22);
+  float rib = fract(r59RfP.z / 0.55);
+  float seam = 1.0 - smoothstep(0.0, 0.14, rib) * smoothstep(0.0, 0.14, 1.0 - rib);
+  float aa = 1.0 - smoothstep(0.35, 1.25, fwidth(r59RfP.z / 0.55));
+  diffuseColor.rgb *= (1.0 - aa * seam * 0.28);
 `);
     };
     m.customProgramCacheKey = () => 'r59StandingSeam';
+    return;
+  }
+  if (m.name === 'R24_Felt') {
+    m.userData.r59Surf = true;
+    m.userData.campusFinish = true;
+    m.map = null;
+    m.color.setRGB(0.14, 0.15, 0.16);
+    m.roughness = 0.88;
     return;
   }
 
