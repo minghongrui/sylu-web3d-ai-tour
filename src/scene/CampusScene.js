@@ -5,6 +5,7 @@ import { installR62, r62SurfaceFinish, clearR62Trees } from './r62Repairs.js';
 import { installR63, r63SurfaceFinish, clearR63Trees } from './r63Repairs.js';
 import { installR64, r64SurfaceFinish, clearR64Trees } from './r64Repairs.js';
 import { installR65, r65SurfaceFinish, clearR65Trees } from './r65Repairs.js';
+import { installR66, r66SurfaceFinish, clearR66Trees } from './r66Repairs.js';
 import { installR58, r58SurfaceFinish, clearR58Trees } from './r58Repairs.js';
 import { installR57, r57SurfaceFinish, clearR57Trees } from './r57Repairs.js';
 import { installR56, b15Finish, clearR56Trees } from './r56Repairs.js';
@@ -380,7 +381,7 @@ export class CampusScene {
     this.onNavModeChange = onNavModeChange || (() => {});
     this.onTourCaption = onTourCaption || (() => {});
 
-    this.isMobile = window.innerWidth <= 820 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    this.isMobile = this._detectMobile();
     this.perfTier = this.isMobile ? 'mobile' : 'desktop';
     this.qualityPreset = this.isMobile ? 'fast' : 'balanced'; // 'balanced' | 'ultra' | 'fast'
 
@@ -447,15 +448,20 @@ export class CampusScene {
 
   }
 
+  _detectMobile() {
+    const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (window.innerWidth <= 820 && coarse);
+  }
+
   _targetMaxDpr() {
-    if (this.qualityPreset === 'ultra') return this.isMobile ? 1.25 : 1.5;
-    if (this.qualityPreset === 'fast') return 1.0;
-    return this.isMobile ? 1.0 : 1.25;
+    if (this.qualityPreset === 'ultra') return this.isMobile ? 1.5 : 2.0;
+    if (this.qualityPreset === 'fast') return this.isMobile ? 1.25 : 1.5;
+    return this.isMobile ? 1.25 : 1.5;
   }
 
   _initRenderer() {
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isMobile,
+      antialias: true,
       logarithmicDepthBuffer: false,
       powerPreference: 'high-performance',
     });
@@ -501,17 +507,18 @@ export class CampusScene {
     this.sunLight = new THREE.DirectionalLight(0xfff7e6, 2.35);
     this.sunLight.position.set(-280, 420, 260);
     this.sunLight.castShadow = true;
-    const shadowRes = this.isMobile ? 1024 : 2048;
+    // Static shadow map (autoUpdate=false) renders once: keep 2048px across all tiers to prevent Library roof shadow-acne!
+    const shadowRes = 2048;
     this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 40;
     this.sunLight.shadow.camera.far = 1600;
-    const d = 560;
+    const d = 480;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.00045;
-    this.sunLight.shadow.normalBias = 0.18;
+    this.sunLight.shadow.bias = -0.0008;
+    this.sunLight.shadow.normalBias = 0.34;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -672,7 +679,7 @@ export class CampusScene {
       this.uiDirty = true;
       const w = window.innerWidth;
       const h = window.innerHeight;
-      this.isMobile = w <= 820 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      this.isMobile = this._detectMobile();
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this._targetMaxDpr()));
       this._frameViewport();
       this.renderer.setSize(w, h);
@@ -778,6 +785,7 @@ export class CampusScene {
         fix63: loadPatch('./models/repair_r63.glb'),
         fix64: loadPatch('./models/repair_r64.glb'),
         fix65: loadPatch('./models/repair_r65.glb'),
+        fix66: loadPatch('./models/repair_r66.glb'),
         fix60: loadPatch('./models/repair_r60.glb'),
         fix59: loadPatch('./models/repair_r59.glb'),
         fix58: loadPatch('./models/repair_r58.glb'),
@@ -1038,6 +1046,7 @@ export class CampusScene {
       const update63 = await patchPromises.fix63;
       const update64 = await patchPromises.fix64;
       const update65 = await patchPromises.fix65;
+      const update66 = await patchPromises.fix66;
       if (update61.ok) installR61(root, update61.value.scene);
       else console.warn('R61 unavailable', update61.error);
       if (update62.ok) installR62(root, update62.value.scene);
@@ -1048,6 +1057,8 @@ export class CampusScene {
       else console.warn('R64 unavailable', update64.error);
       if (update65.ok) installR65(root, update65.value.scene);
       else console.warn('R65 unavailable', update65.error);
+      if (update66.ok) installR66(root, update66.value.scene);
+      else console.warn('R66 unavailable', update66.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1083,6 +1094,7 @@ export class CampusScene {
           r63SurfaceFinish(m);
           r64SurfaceFinish(m);
           r65SurfaceFinish(m);
+          r66SurfaceFinish(m);
           if (ml === 'sylu_master_grass_v3') {
             isMasterGrassBase = true;
           }
@@ -1126,11 +1138,17 @@ export class CampusScene {
           }
           if (m.map) {
             m.map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-            m.map.wrapS = THREE.RepeatWrapping;
-            m.map.wrapT = THREE.RepeatWrapping;
+            if (!m.userData.lockEnvMap) {
+              m.map.wrapS = THREE.RepeatWrapping;
+              m.map.wrapT = THREE.RepeatWrapping;
+            }
           }
-          // Slightly lift environmental reflection for crisp architectural PBR
-          if ('envMapIntensity' in m && !ml.includes('asphalt') && !ml.includes('campuslane')) {
+          // Eliminate DoubleSide shadow-map self-intersection (diagonal acne stripes on curved Library roof!)
+          if (!m.transparent && !(m.alphaTest > 0) && m.shadowSide === null) {
+            m.shadowSide = THREE.FrontSide;
+          }
+          // Slightly lift environmental reflection for crisp architectural PBR (respecting R66 locked low-env warm stones!)
+          if ('envMapIntensity' in m && !ml.includes('asphalt') && !ml.includes('campuslane') && !m.userData.lockEnvMap) {
             m.envMapIntensity = isGlass ? 1.55 : 0.78;
           }
           const finish = finishes[m.name];
@@ -1250,6 +1268,7 @@ export class CampusScene {
     if (this.campusRoot.userData.r63) clearR63Trees(floraData);
     if (this.campusRoot.userData.r64) clearR64Trees(floraData);
     if (this.campusRoot.userData.r65) clearR65Trees(floraData);
+    if (this.campusRoot.userData.r66) clearR66Trees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
@@ -1487,7 +1506,7 @@ export class CampusScene {
 
     if (mode === 'day') {
       this.scene.fog.color.setHex(0xcfe3f5);
-      this.scene.fog.density = 0.00032;
+      this.scene.fog.density = 0.00014;
       this.sunLight.color.setHex(0xfff6e3);
       this.sunLight.intensity = 2.65;
       this.sunLight.position.set(-280, 420, 260);

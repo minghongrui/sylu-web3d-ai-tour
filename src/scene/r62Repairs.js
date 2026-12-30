@@ -78,11 +78,11 @@ export function installR62(root, patch) {
     const o = get(nm);
     if (o?.isMesh) editBatch(o, (x, y) => x >= -295.0 && x <= -215.0 && y >= 10.0 && y <= 65.0);
   }
-  // #150/#163/#255 Extend fake G1501-south road & HunnanCity box cuts west to X=-400 (Z08/Z22/Z26!)
+  // #150/#163/#255 Cut fake G1501-south roads STRICTLY south of G1501 diagonal (y < -402 + 0.317*x), preserving Nanping East Rd & South Campus!
   for (const nm of ['Batch_SYLU_Asphalt_World_0', 'Batch_V25_DarkAsphalt_0', 'R29Web_SYLU_Asphalt_World']) {
     const o = get(nm);
     if (o?.isMesh) {
-      editBatch(o, (x, y) => (x >= -400.0 && x <= 1550.0 && y >= -760.0 && y <= -145.0 && !(x >= -400.0 && x <= -300.0 && y >= -520.0 && y <= -300.0)));
+      editBatch(o, (x, y) => (x >= -400.0 && x <= 1550.0 && y >= -760.0 && y < -402.0 + 0.317 * x));
     }
   }
   for (const nm of [

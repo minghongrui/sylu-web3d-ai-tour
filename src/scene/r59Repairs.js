@@ -146,12 +146,12 @@ export function installR59(root, patch) {
   const blkPole = get('Batch_Mat_V20_MatteBlackPole_0');
   if (blkPole?.isMesh) editBatch(blkPole, (x, y) => x >= 493.0 && x <= 499.0 && y >= -154.0 && y <= -28.0);
 
-  // (f) #99 Fabricated dead-end PH9_SouthHunnan_Roads south of G1501 (full X span of Y[-348,-332]!)
+  // (f) #99 Fabricated dead-end PH9_SouthHunnan_Roads strictly south of G1501 diagonal (preserving Nanping East Rd!)
   const v25Asph = get('Batch_V25_DarkAsphalt_0');
   if (v25Asph?.isMesh) {
     editBatch(v25Asph, (x, y) => (
       (x >= 452.0 && x <= 468.0 && y >= -742.0 && y <= -292.0) ||
-      (x >= 210.0 && x <= 1525.0 && y >= -348.0 && y <= -332.0)
+      (x >= 260.0 && x <= 1525.0 && y >= -348.0 && y <= -332.0 && y < -402.0 + 0.317 * x)
     ));
   }
 

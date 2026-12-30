@@ -2,16 +2,19 @@ import * as THREE from 'three';
 import { editBatch } from './r46Boundary.js';
 import r65Flora from './r65Flora.json' with { type: 'json' };
 
-// Cut any triangle where AT LEAST ONE vertex falls inside `inside(bx, by, bz)` — essential for long curb/road strips!
-function cutBatchAnyVert(mesh, inside) {
+// Cut any triangle where AT LEAST ONE vertex falls inside `inside(bx, by, bz)`,
+// optionally guarded by `allowTri(ax, bx, cx)` so long road strips extending outside the zone are never damaged.
+function cutBatchAnyVert(mesh, inside, maxXGuard = Infinity) {
   if (!mesh?.isMesh || !mesh.geometry?.attributes?.position) return;
   mesh.updateMatrixWorld(true);
   const p = mesh.geometry.attributes.position;
   const pt = new THREE.Vector3();
   const mask = new Uint8Array(p.count);
+  const xs = maxXGuard < Infinity ? new Float32Array(p.count) : null;
   let hits = 0;
   for (let i = 0; i < p.count; i++) {
     pt.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+    if (xs) xs[i] = pt.x;
     if (inside(pt.x, -pt.z, pt.y)) {
       mask[i] = 1;
       hits++;
@@ -24,7 +27,9 @@ function cutBatchAnyVert(mesh, inside) {
   const keep = [];
   for (let i = 0; i < len; i += 3) {
     const a = index?.[i] ?? i, b = index?.[i + 1] ?? i + 1, c = index?.[i + 2] ?? i + 2;
-    if (!(mask[a] || mask[b] || mask[c])) keep.push(a, b, c);
+    const hit = mask[a] || mask[b] || mask[c];
+    const safe = !xs || (xs[a] <= maxXGuard && xs[b] <= maxXGuard && xs[c] <= maxXGuard);
+    if (!(hit && safe)) keep.push(a, b, c);
   }
   if (!keep.length) return mesh.removeFromParent();
   g.setIndex(keep);
@@ -123,11 +128,36 @@ export function installR65(root, patch) {
   if (b13Bands) b13Bands.position.y += 0.028;
 
   // 2. Surgical cuts on base merged batches (Blender x=wx, y=-wz, z=wy)
-  // P0 Z19-003: Use cutBatchAnyVert so long curb strips & asphalt triangle crossing X=-455 are 100% vaporized!
-  for (const nm of ['Batch_V18_CurbGranite_0', 'Batch_SYLU_Asphalt_World_0', 'Batch_V25_DarkAsphalt_0']) {
+  // P0 Z19-003: Cut stray west curb strip cleanly; tuck Nanping Rd west asphalt stub cleanly east of Fumin St sidewalk (X=-458) so ZERO triangle pokes into grass and ZERO Nanping Rd is deleted!
+  const z19Curb = get('Batch_V18_CurbGranite_0');
+  if (z19Curb?.isMesh) {
+    cutBatchAnyVert(z19Curb, (x, y, z) => x >= -515.0 && x <= -455.0 && y >= -360.0 && y <= -328.0 && z <= 2.5, -430.0);
+  }
+  for (const nm of ['Batch_SYLU_Asphalt_World_0', 'Batch_V25_DarkAsphalt_0']) {
     const o = get(nm);
     if (o?.isMesh) {
-      cutBatchAnyVert(o, (x, y, z) => x >= -515.0 && x <= -455.0 && y >= -360.0 && y <= -328.0 && z <= 2.5);
+      cutBatchAnyVert(o, (x, y, z) => x >= -515.0 && x <= -455.0 && y >= -360.0 && y <= -328.0 && z <= 2.5, -430.0);
+      o.updateMatrixWorld(true);
+      const pos = o.geometry.attributes.position;
+      const inv = new THREE.Matrix4().copy(o.matrixWorld).invert();
+      const pt = new THREE.Vector3();
+      let moved = false;
+      for (let i = 0; i < pos.count; i++) {
+        pt.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        const by = -pt.z;
+        if (pt.x >= -515.0 && pt.x < -442.0 && by >= -360.0 && by <= -326.0 && pt.y <= 1.0) {
+          pt.x = -442.0;
+          pt.y = -0.18;
+          pt.applyMatrix4(inv);
+          pos.setXYZ(i, pt.x, pt.y, pt.z);
+          moved = true;
+        }
+      }
+      if (moved) {
+        pos.needsUpdate = true;
+        o.geometry.computeBoundingBox();
+        o.geometry.computeBoundingSphere();
+      }
     }
   }
   const npLamps = get('Batch_V27_GalvSteel_0');

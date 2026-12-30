@@ -289,11 +289,18 @@ document.getElementById('btn-exit-vr').addEventListener('click', () => campus.se
 
 function syncPanels() {
   const immersive = campus.navMode !== 'orbit';
+  const showDetail = !immersive && leftView === 'detail' && !!currentLandmark;
+  const compactViewport = narrow.matches || window.innerHeight <= 680;
   leftPanel.classList.toggle('hidden', immersive || leftView !== 'list');
-  card.classList.toggle('hidden', immersive || leftView !== 'detail' || !currentLandmark);
+  card.classList.toggle('hidden', !showDetail);
   rightPanel.classList.toggle('hidden', immersive || !chatOpen);
   btnOpenLeft.classList.toggle('hidden', immersive || leftView !== 'closed' || (narrow.matches && chatOpen));
   btnOpenRight.classList.toggle('hidden', immersive || chatOpen || (narrow.matches && leftView === 'list'));
+  // Never allow minimap to overlap landmark detail action buttons on compact/narrow screens!
+  const minimapEl = document.getElementById('minimap-box');
+  if (minimapEl) {
+    minimapEl.classList.toggle('hidden', immersive || (showDetail && compactViewport));
+  }
   campus.uiDirty = true;
 }
 
@@ -314,6 +321,7 @@ narrow.addEventListener('change', () => {
   if (leftView === 'detail' && currentLandmark) showLeft('detail');
   else showLeft(narrow.matches ? 'closed' : 'list');
 });
+window.addEventListener('resize', () => syncPanels());
 document.getElementById('btn-collapse-left').onclick = () => showLeft('closed');
 btnOpenLeft.onclick = () => showLeft('list');
 document.getElementById('btn-collapse-right').onclick = () => {

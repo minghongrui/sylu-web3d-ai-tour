@@ -80,7 +80,7 @@ export function installR61(root, patch) {
     }
   }
 
-  // #156/#163 Cut fabricated curved ramp (R9), north dead-end stubs (R2), and fake G1501 south roads (PH9) in merged asphalt batches
+  // #156/#163 Cut fabricated curved ramp (R9), north dead-end stubs (R2), and fake G1501 south roads (strictly south of G1501 diagonal!)
   for (const nm of ['Batch_SYLU_Asphalt_World_0', 'Batch_V25_DarkAsphalt_0', 'Batch_R8_BridgeConcrete_0']) {
     const o = get(nm);
     if (o?.isMesh) {
@@ -88,7 +88,7 @@ export function installR61(root, patch) {
         (x >= 1280.0 && x <= 1425.0 && y >= -75.0 && y <= 152.0) ||
         (x > 1312.0 && y >= 450.0 && y <= 495.0) ||
         (y > 592.0 && x >= -700.0 && x <= 1420.0) ||
-        (x >= 210.0 && x <= 1525.0 && y >= -742.0 && y <= -70.0)
+        (x >= 210.0 && x <= 1525.0 && y >= -742.0 && y < -402.0 + 0.317 * x)
       ));
     }
   }
