@@ -3,6 +3,7 @@ import { installR60, r60SurfaceFinish, clearR60Trees } from './r60Repairs.js';
 import { installR61, r61SurfaceFinish, clearR61Trees } from './r61Repairs.js';
 import { installR62, r62SurfaceFinish, clearR62Trees } from './r62Repairs.js';
 import { installR63, r63SurfaceFinish, clearR63Trees } from './r63Repairs.js';
+import { installR64, r64SurfaceFinish, clearR64Trees } from './r64Repairs.js';
 import { installR58, r58SurfaceFinish, clearR58Trees } from './r58Repairs.js';
 import { installR57, r57SurfaceFinish, clearR57Trees } from './r57Repairs.js';
 import { installR56, b15Finish, clearR56Trees } from './r56Repairs.js';
@@ -774,6 +775,7 @@ export class CampusScene {
         fix61: loadPatch('./models/repair_r61.glb'),
         fix62: loadPatch('./models/repair_r62.glb'),
         fix63: loadPatch('./models/repair_r63.glb'),
+        fix64: loadPatch('./models/repair_r64.glb'),
         fix60: loadPatch('./models/repair_r60.glb'),
         fix59: loadPatch('./models/repair_r59.glb'),
         fix58: loadPatch('./models/repair_r58.glb'),
@@ -1032,12 +1034,15 @@ export class CampusScene {
       const update61 = await patchPromises.fix61;
       const update62 = await patchPromises.fix62;
       const update63 = await patchPromises.fix63;
+      const update64 = await patchPromises.fix64;
       if (update61.ok) installR61(root, update61.value.scene);
       else console.warn('R61 unavailable', update61.error);
       if (update62.ok) installR62(root, update62.value.scene);
       else console.warn('R62 unavailable', update62.error);
       if (update63.ok) installR63(root, update63.value.scene);
       else console.warn('R63 unavailable', update63.error);
+      if (update64.ok) installR64(root, update64.value.scene);
+      else console.warn('R64 unavailable', update64.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1071,6 +1076,7 @@ export class CampusScene {
           r61SurfaceFinish(m);
           r62SurfaceFinish(m);
           r63SurfaceFinish(m);
+          r64SurfaceFinish(m);
           if (ml === 'sylu_master_grass_v3') {
             isMasterGrassBase = true;
           }
@@ -1142,19 +1148,21 @@ export class CampusScene {
             this.waterNormalMap = createWaterNormalMap();
           }
           const isFountainWater = /fountain/i.test(child.name) || mats.some((m) => m && /fountain/i.test(m.name || ''));
+          const isQinhuWater = /qinhu/i.test(child.name) || mats.some((m) => m && /qinhurippledwater/i.test(m.name || ''));
           const waterMat = new THREE.MeshStandardMaterial({
-            name: isFountainWater ? 'R57_FountainBasinTealWater' : 'Z7R1_BaitabaoWater',
-            color: new THREE.Color(isFountainWater ? '#0d3b3e' : '#1e585a'),
-            roughness: isFountainWater ? 0.14 : 0.09,
-            metalness: isFountainWater ? 0.10 : 0.24,
+            name: isFountainWater ? 'R57_FountainBasinTealWater' : (isQinhuWater ? 'PH9_QinhuRippledWater' : 'Z7R1_BaitabaoWater'),
+            color: new THREE.Color(isFountainWater ? '#0d3b3e' : (isQinhuWater ? '#264422' : '#1e585a')),
+            roughness: isFountainWater ? 0.14 : (isQinhuWater ? 0.08 : 0.09),
+            metalness: isFountainWater ? 0.10 : (isQinhuWater ? 0.18 : 0.24),
             normalMap: this.waterNormalMap,
             normalScale: new THREE.Vector2(0.42, 0.42),
-            envMapIntensity: isFountainWater ? 0.45 : 1.75,
+            envMapIntensity: isFountainWater ? 0.45 : (isQinhuWater ? 1.35 : 1.75),
             side: THREE.DoubleSide,
             transparent: !isFountainWater,
             opacity: isFountainWater ? 1.0 : 0.92,
           });
           if (!isFountainWater) {
+            const deepCol = isQinhuWater ? 'vec3(0.05, 0.11, 0.04)' : 'vec3(0.08, 0.22, 0.19)';
             waterMat.onBeforeCompile = (shader) => {
               shader.vertexShader = 'varying vec2 r60WatXZ;\n' + shader.vertexShader.replace(
                 '#include <project_vertex>',
@@ -1162,10 +1170,10 @@ export class CampusScene {
               );
               shader.fragmentShader = 'varying vec2 r60WatXZ;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
   float waveTint = 0.5 + 0.5 * sin(r60WatXZ.x * 0.045) * cos(r60WatXZ.y * 0.065);
-  diffuseColor.rgb = mix(vec3(0.08, 0.22, 0.19), diffuseColor.rgb, 0.55 + 0.45 * waveTint);
+  diffuseColor.rgb = mix(${deepCol}, diffuseColor.rgb, 0.55 + 0.45 * waveTint);
 `);
             };
-            waterMat.customProgramCacheKey = () => 'r60RiverWaterDepth';
+            waterMat.customProgramCacheKey = () => (isQinhuWater ? 'r64QinhuOliveDepth' : 'r60RiverWaterDepth');
           }
           child.material = waterMat;
           child.receiveShadow = true;
@@ -1234,6 +1242,7 @@ export class CampusScene {
     if (this.campusRoot.userData.r61) clearR61Trees(floraData);
     if (this.campusRoot.userData.r62) clearR62Trees(floraData);
     if (this.campusRoot.userData.r63) clearR63Trees(floraData);
+    if (this.campusRoot.userData.r64) clearR64Trees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
@@ -1267,6 +1276,18 @@ export class CampusScene {
     const trunkGeo = new THREE.CylinderGeometry(0.10, 0.18, 1.0, 6);
     trunkGeo.translate(0, 0.5, 0);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4a3b, roughness: 0.92, metalness: 0.0 });
+    // Z10-017: Sync natural lower-trunk lime whitewash (y <= 1.15m) matching Cycles & Shenyang campus trees!
+    trunkMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = 'varying float r64TrunkY;\n' + shader.vertexShader.replace(
+        '#include <project_vertex>',
+        'r64TrunkY = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;\n#include <project_vertex>',
+      );
+      shader.fragmentShader = 'varying float r64TrunkY;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+  float ww = (1.0 - smoothstep(1.02, 1.20, r64TrunkY)) * 0.72;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.75, 0.72), ww);
+`);
+    };
+    trunkMat.customProgramCacheKey = () => 'r64WhitewashTrunk';
 
     const decGeo = createLeafyCrownGeo(0.95, this.isMobile ? 7 : 10);
     // #160 Z25-008: Lower poplar vertical stretch (1.32 -> 1.04) to stop vertical streaking
