@@ -1,3 +1,4 @@
+import { installR59, r59SurfaceFinish, clearR59Trees } from './r59Repairs.js';
 import { installR58, r58SurfaceFinish, clearR58Trees } from './r58Repairs.js';
 import { installR57, r57SurfaceFinish, clearR57Trees } from './r57Repairs.js';
 import { installR56, b15Finish, clearR56Trees } from './r56Repairs.js';
@@ -766,6 +767,7 @@ export class CampusScene {
         court: loadPatch('./models/yifan_r30.glb'),
         dining: loadPatch('./models/dining_r31.glb'),
         plaza: loadPatch('./models/plaza_r41.glb'),
+        fix59: loadPatch('./models/repair_r59.glb'),
         fix58: loadPatch('./models/repair_r58.glb'),
         fix57: loadPatch('./models/repair_r57.glb'),
         fix56: loadPatch('./models/repair_r56.glb'),
@@ -1013,6 +1015,9 @@ export class CampusScene {
       const update58 = await patchPromises.fix58;
       if (update58.ok) installR58(root, update58.value.scene);
       else console.warn('R58 unavailable', update58.error);
+      const update59 = await patchPromises.fix59;
+      if (update59.ok) installR59(root, update59.value.scene);
+      else console.warn('R59 unavailable', update59.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1041,6 +1046,7 @@ export class CampusScene {
           b15Finish(m);
           r57SurfaceFinish(m);
           r58SurfaceFinish(m);
+          r59SurfaceFinish(m);
           if (ml === 'sylu_master_grass_v3') {
             isMasterGrassBase = true;
           }
@@ -1186,10 +1192,11 @@ export class CampusScene {
     if (this.campusRoot.userData.r56) clearR56Trees(floraData);
     if (this.campusRoot.userData.r57) clearR57Trees(floraData);
     if (this.campusRoot.userData.r58) clearR58Trees(floraData);
+    if (this.campusRoot.userData.r59) clearR59Trees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
-    if (yifanCourt) moveYifanShrubs(floraData);
+    if (yifanCourt && !this.campusRoot.userData.r59) moveYifanShrubs(floraData);
     if (this.campusRoot.userData.libraryBeds && floraData.hedge) {
       // The eight entrance planters replace these same hedge instances.
       floraData.hedge = floraData.hedge.filter(([x, , z]) =>
@@ -1202,7 +1209,7 @@ export class CampusScene {
       poplar:      { type: 'poplar',    tex: 'broadleaf', color: 0xe3f4d4, colorVar: 0xf8ffeb, trunkH: 0.40 },
       maple:       { type: 'deciduous', tex: 'broadleaf', color: 0xeaf4cc, colorVar: 0xfff3c8, trunkH: 0.36 },
       willow:      { type: 'deciduous', tex: 'willow',    color: 0xe4f5cf, colorVar: 0xf7ffdf, trunkH: 0.30 },
-      purple_plum: { type: 'deciduous', tex: 'plum',      color: 0xf0d8df, colorVar: 0xffe4ec, trunkH: 0.36 },
+      purple_plum: { type: 'deciduous', tex: 'plum',      color: 0x7a4b52, colorVar: 0x8d5a62, trunkH: 0.36 },
       pine:        { type: 'conifer',   tex: 'conifer',   color: 0xcbe3ce, colorVar: 0xe3f5e4, trunkH: 0.24 },
       fir:         { type: 'conifer',   tex: 'conifer',   color: 0xc3ddc8, colorVar: 0xdaf0dc, trunkH: 0.20 },
       ball_shrub:  { type: 'shrub',     tex: 'broadleaf', color: 0xd4eac8, colorVar: 0xe8f9dc, trunkH: 0.0  },
