@@ -6,6 +6,7 @@ import { installR63, r63SurfaceFinish, clearR63Trees } from './r63Repairs.js';
 import { installR64, r64SurfaceFinish, clearR64Trees } from './r64Repairs.js';
 import { installR65, r65SurfaceFinish, clearR65Trees } from './r65Repairs.js';
 import { installR66, r66SurfaceFinish, clearR66Trees } from './r66Repairs.js';
+import { installR67, r67SurfaceFinish, clearR67Trees } from './r67Repairs.js';
 import { installR58, r58SurfaceFinish, clearR58Trees } from './r58Repairs.js';
 import { installR57, r57SurfaceFinish, clearR57Trees } from './r57Repairs.js';
 import { installR56, b15Finish, clearR56Trees } from './r56Repairs.js';
@@ -786,6 +787,7 @@ export class CampusScene {
         fix64: loadPatch('./models/repair_r64.glb'),
         fix65: loadPatch('./models/repair_r65.glb'),
         fix66: loadPatch('./models/repair_r66.glb'),
+        fix67: loadPatch('./models/repair_r67.glb'),
         fix60: loadPatch('./models/repair_r60.glb'),
         fix59: loadPatch('./models/repair_r59.glb'),
         fix58: loadPatch('./models/repair_r58.glb'),
@@ -1047,6 +1049,7 @@ export class CampusScene {
       const update64 = await patchPromises.fix64;
       const update65 = await patchPromises.fix65;
       const update66 = await patchPromises.fix66;
+      const update67 = await patchPromises.fix67;
       if (update61.ok) installR61(root, update61.value.scene);
       else console.warn('R61 unavailable', update61.error);
       if (update62.ok) installR62(root, update62.value.scene);
@@ -1059,6 +1062,8 @@ export class CampusScene {
       else console.warn('R65 unavailable', update65.error);
       if (update66.ok) installR66(root, update66.value.scene);
       else console.warn('R66 unavailable', update66.error);
+      if (update67.ok) installR67(root, update67.value.scene);
+      else console.warn('R67 unavailable', update67.error);
       this.scene.add(horizon());
       let meshCount = 0;
       const asphalt = roadSurface();
@@ -1095,7 +1100,9 @@ export class CampusScene {
           r64SurfaceFinish(m);
           r65SurfaceFinish(m);
           r66SurfaceFinish(m);
-          if (ml === 'sylu_master_grass_v3') {
+          r67SurfaceFinish(m);
+          // Only lower true campus-wide base ground sheets — never local raised grass islands!
+          if (ml === 'sylu_master_grass_v3' && /^(Batch_SYLU_Master_Grass_V3|Master_Ground|R66_Z26_MasterGroundC_GapFill)/i.test(child.name || '')) {
             isMasterGrassBase = true;
           }
           if (
@@ -1116,7 +1123,7 @@ export class CampusScene {
             this.windowMaterials.set(m, { base: m.emissive.clone(), glow: new THREE.Color(glow) });
           }
           if (ml.includes('asphalt') || ml.includes('campuslane')) {
-            if (ml === 'z7r1_matteasphalt' || ml === 'sylu_asphalt_world' || ml === 'v25_darkasphalt' || ml === 'mat_v20_asphaltclean' || ml === 'r13_hosp_darkasphalt' || ml === 'r60_petro_spurasphalt' || ml === 'r60_courtyardasphalt' || ml === 'r61_cityasphalt') {
+            if (ml === 'z7r1_matteasphalt' || ml === 'sylu_asphalt_world' || ml === 'v25_darkasphalt' || ml === 'mat_v20_asphaltclean' || ml === 'r13_hosp_darkasphalt' || ml === 'r60_petro_spurasphalt' || ml === 'r60_courtyardasphalt' || ml === 'r61_cityasphalt' || ml === 'r67_westgap_asphalt') {
               m.map = asphalt;
               m.normalMap = m.roughnessMap = m.metalnessMap = null;
               m.color.setHex(0xfff7f1);
@@ -1269,6 +1276,7 @@ export class CampusScene {
     if (this.campusRoot.userData.r64) clearR64Trees(floraData);
     if (this.campusRoot.userData.r65) clearR65Trees(floraData);
     if (this.campusRoot.userData.r66) clearR66Trees(floraData);
+    if (this.campusRoot.userData.r67) clearR67Trees(floraData);
     if (this.campusRoot.userData.setback54) clearLanding(floraData);
     if (this.campusRoot.userData.hall51) clearHallProxies(floraData);
     if (this.campusRoot.userData.boundary46) clearDormWalk(floraData);
